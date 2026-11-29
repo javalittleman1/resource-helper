@@ -287,6 +287,36 @@
   transform: translateY(-1px);
 }
 
+.rh-header-btn {
+  height: 34px;
+  padding: 0 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 10px;
+  background: var(--rh-elevated);
+  border: 1px solid var(--rh-border);
+  color: var(--rh-text);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease,
+    transform 0.15s ease;
+}
+
+.rh-header-btn:hover {
+  background: var(--rh-elevated-hover);
+  border-color: var(--rh-border-strong);
+  transform: translateY(-1px);
+}
+
+.rh-rescan-btn [aria-hidden='true'] {
+  color: var(--rh-accent);
+  font-size: 15px;
+}
+
 /* ---------- Tabs ---------- */
 
 .rh-tabs {
@@ -1299,6 +1329,14 @@
 
   .rh-header {
     padding: 12px 14px;
+  }
+
+  .rh-rescan-label {
+    display: none;
+  }
+
+  .rh-rescan-btn {
+    padding: 0 9px;
   }
 
   .rh-brand-text p {

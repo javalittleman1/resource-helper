@@ -634,7 +634,57 @@
   }
 
   /* ------------------------------------------------------------------ */
-  /* 15. Runtime errors                                                  */
+  /* 15. Rescan button, open-time rescan and backdrop behaviour          */
+  /* ------------------------------------------------------------------ */
+  try {
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await sleep(150);
+
+    const refreshed = document.createElement('img');
+    refreshed.src = '/assets/dynamic.svg?rescan=' + Date.now();
+    refreshed.alt = 'refresh';
+    document.body.appendChild(refreshed);
+
+    window.ResourceHelper.open();
+    await waitUntil(() => tabCount('image') === 11, 'rescan on opening the panel', 5000);
+    equal('opening the panel re-sniffs new resources', tabCount('image'), 11);
+
+    const rescan = $('[data-rescan]');
+    includes('rescan button has a visible label', rescan.textContent, '重新嗅探');
+    await click(rescan);
+    includes('rescan button triggers a scan', text('.rh-toast'), '重新嗅探');
+
+    const overlay = $('.rh-overlay');
+    const panel = $('.rh-panel');
+    const pointerOptions = {
+      bubbles: true,
+      cancelable: true,
+      composed: true,
+      pointerId: 7,
+      pointerType: 'mouse',
+      isPrimary: true,
+      button: 0,
+      buttons: 1,
+      clientX: 200,
+      clientY: 200,
+    };
+
+    panel.dispatchEvent(new PointerEvent('pointerdown', pointerOptions));
+    overlay.dispatchEvent(new PointerEvent('pointermove', pointerOptions));
+    overlay.dispatchEvent(new PointerEvent('pointerup', { ...pointerOptions, buttons: 0 }));
+    await sleep(150);
+    check('dragging from the panel to the backdrop does not close it', Boolean($('.rh-panel')));
+
+    overlay.dispatchEvent(new PointerEvent('pointerdown', pointerOptions));
+    overlay.dispatchEvent(new PointerEvent('pointerup', { ...pointerOptions, buttons: 0 }));
+    await sleep(200);
+    check('clicking the backdrop closes the panel', !shadowRoot().querySelector('.rh-panel'));
+  } catch (error) {
+    check('rescan and backdrop block', false, String(error));
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* 16. Runtime errors                                                  */
   /* ------------------------------------------------------------------ */
   try {
     await sleep(200);

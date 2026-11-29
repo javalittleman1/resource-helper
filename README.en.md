@@ -23,6 +23,7 @@
 - **Sortable lists** — every list can be sorted by URL, type/extension or file size in ascending or descending order. Unknown sizes always stay at the end.
 - **Selection counters** — selected, currently filtered and total counts are always visible and update with both filtering and manual selection.
 - **Copy and reset** — copy selected links as plain text, Markdown, HTML or JSON; reset filters, selections, sorting and preview size in one click.
+- **Automatic and manual rescan** — opening the panel always re-scans the page; the **Rescan** button in the header refreshes the list immediately after a site updates content in place.
 - **Safe integration** — the panel lives in a Shadow DOM, so host page styles never leak in or out. Rendering is paginated at 120 items per page, with a 5000-item cap per type.
 
 ## Installation
@@ -56,7 +57,7 @@ pnpm build
 5. Drag the **File size** slider to filter by minimum size, or the **Preview size** slider to scale image thumbnails.
 6. Click the **URL / Type / Size** sort buttons to change the order and direction.
 7. Choose a copy format at the bottom right and click **Copy N items**; click **Reset** to restore everything.
-8. Click the `⟳` button in the header to rescan the current page.
+8. Click **Rescan** in the panel header to re-scan immediately; opening the panel also triggers a fresh scan automatically.
 
 > Copy scope: resources in the active tab that match the current URL/size filters and are selected, in the current sort order.
 
@@ -90,7 +91,7 @@ Resource Timing only reports resources that the browser has already loaded. For 
 
 - `data:` and `blob:` resources are ignored so the list stays readable.
 - Media delivered over WebSocket or WebRTC is not discovered.
-- Lazy-loaded images appear after scrolling; use the refresh button to rescan.
+- Lazy-loaded images appear after scrolling; use the **Rescan** button to refresh.
 - Resource sizes depend on `decodedBodySize`; cross-origin resources without `Timing-Allow-Origin` may remain unknown.
 - Each type keeps at most 5000 items; the panel shows a notice when the limit is reached.
 

@@ -65,6 +65,24 @@ const fabBadge = computed(() =>
 const FAB_SIZE_FALLBACK = 64;
 const DRAG_THRESHOLD = 4;
 
+let overlayPressed = false;
+
+function onOverlayPointerDown(event: PointerEvent): void {
+  const onBackdrop = event.target === event.currentTarget;
+  const primaryButton = event.pointerType !== 'mouse' || event.button === 0;
+  overlayPressed = onBackdrop && primaryButton;
+}
+
+function onOverlayPointerUp(event: PointerEvent): void {
+  const shouldClose = overlayPressed && event.target === event.currentTarget;
+  overlayPressed = false;
+  if (shouldClose) store.closePanel();
+}
+
+function onOverlayPointerCancel(): void {
+  overlayPressed = false;
+}
+
 const fabRef = ref<HTMLButtonElement | null>(null);
 const dragging = ref(false);
 const dragPosition = ref<{ x: number; y: number } | null>(null);
@@ -257,7 +275,13 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="rh-root" :class="{ 'rh-root-open': isOpen }">
-    <div v-if="isOpen" class="rh-overlay" @click.self="store.closePanel()">
+    <div
+      v-if="isOpen"
+      class="rh-overlay"
+      @pointerdown="onOverlayPointerDown"
+      @pointerup="onOverlayPointerUp"
+      @pointercancel="onOverlayPointerCancel"
+    >
       <section class="rh-panel" role="dialog" aria-modal="true" aria-label="资源助手">
         <header class="rh-header">
           <div class="rh-brand">
@@ -270,8 +294,15 @@ onBeforeUnmount(() => {
           <div class="rh-header-actions">
             <span class="rh-pill" data-header-total>共 {{ formatNumber(totalCount) }} 项</span>
             <span v-if="truncated" class="rh-pill rh-pill-warn">已达单类上限</span>
-            <button type="button" class="rh-icon-btn" title="重新嗅探当前页面" @click="store.refresh()">
-              ⟳
+            <button
+              type="button"
+              class="rh-header-btn rh-rescan-btn"
+              data-rescan
+              title="重新扫描当前页面的资源（打开面板时也会自动扫描）"
+              @click="store.refresh()"
+            >
+              <span aria-hidden="true">⟳</span>
+              <span class="rh-rescan-label">重新嗅探</span>
             </button>
             <button type="button" class="rh-icon-btn" title="关闭（Esc）" @click="store.closePanel()">
               ✕

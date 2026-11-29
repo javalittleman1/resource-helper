@@ -268,6 +268,7 @@ function ensureActiveTab(): void {
 }
 
 function openPanel(): void {
+  sniffer?.rescan();
   ensureActiveTab();
   isOpen.value = true;
 }
