@@ -1,0 +1,150 @@
+# Resource Helper
+
+[简体中文](README.md) | [English](README.en.md)
+
+[![CI](https://github.com/javalittleman1/resource-helper/actions/workflows/ci.yml/badge.svg)](https://github.com/javalittleman1/resource-helper/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/javalittleman1/resource-helper)](https://github.com/javalittleman1/resource-helper/releases)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
+> A Tampermonkey userscript that sniffs images, videos, audio files and links on any web page. Click the cartoon robot in the bottom-right corner to open a Shadow-DOM panel, filter and select resources, then copy them in one click.
+
+![Resource Helper panel](docs/screenshot.png)
+
+## Features
+
+- **Cartoon robot button** — a floating robot in the bottom-right corner opens the panel. Use `Alt+Shift+R` to toggle it, `Esc` to close, or the Tampermonkey menu command.
+- **Four resource types** — images, videos, audio and links are discovered from the DOM, `srcset`, CSS `url(...)`, Open Graph images, `<video>` / `<audio>` / `<source>` elements, browser Resource Timing entries, and dynamically added nodes via `MutationObserver`.
+- **URL filtering** — substring or regular expression matching, with a case-sensitive toggle and a readable error when the regex is invalid.
+- **Extension board** — image, video and audio resources are grouped by extension. Each chip shows the filtered count; clicking it selects or deselects every resource of that extension. Partial selection is shown as `3/6`.
+- **File size filter** — choose a minimum size with a slider, optionally hide resources with an unknown size, and resolve missing sizes with `GM_xmlhttpRequest` (HEAD, with a headers-only ranged GET fallback).
+- **Scalable image previews** — small / medium / large thumbnail sizes from 80 to 320 px; the choice is remembered.
+- **Sortable lists** — every list can be sorted by URL, type/extension or file size in ascending or descending order. Unknown sizes always stay at the end.
+- **Selection counters** — selected, currently filtered and total counts are always visible and update with both filtering and manual selection.
+- **Copy and reset** — copy selected links as plain text, Markdown, HTML or JSON; reset filters, selections, sorting and preview size in one click.
+- **Safe integration** — the panel lives in a Shadow DOM, so host page styles never leak in or out. Rendering is paginated at 120 items per page, with a 5000-item cap per type.
+
+## Installation
+
+### GitHub Release
+
+1. Install [Tampermonkey](https://www.tampermonkey.net/) or Violentmonkey.
+2. Open the [latest release](https://github.com/javalittleman1/resource-helper/releases/latest).
+3. Download `resource-helper.user.js` and open it with the userscript manager.
+
+### Build from source
+
+```bash
+pnpm install
+pnpm build
+# dist/resource-helper.user.js
+```
+
+## Usage
+
+1. Open any web page and click the robot button, or press `Alt+Shift+R`.
+2. Switch between **Images / Videos / Audio / Links** at the top. The number next to each tab is the total sniffed count for that type.
+3. Type a URL fragment in the search box, or switch to **Regex** mode:
+   - Contains: `images/`, `logo`
+   - Regex: `\.(png|jpe?g)(\?|$)`, `^https://cdn\.example\.com/`
+4. Click an extension chip (for example `JPG 6`) to toggle every resource of that extension. Partial selection shows values such as `3/6`.
+5. Drag the **File size** slider to filter by minimum size, or the **Preview size** slider to scale image thumbnails.
+6. Click the **URL / Type / Size** sort buttons to change the order and direction.
+7. Choose a copy format at the bottom right and click **Copy N items**; click **Reset** to restore everything.
+8. Click the `⟳` button in the header to rescan the current page.
+
+> Copy scope: resources in the active tab that match the current URL/size filters and are selected, in the current sort order.
+
+### Regex examples
+
+| Goal | Pattern |
+| --- | --- |
+| PNG/JPG only | `\.(png|jpe?g)(\?|$)` |
+| Skip thumbnails | `^(?!.*(thumb|small)).*$` |
+| CDN only | `^https://cdn\.` |
+| Format supplied as a query parameter | `[?&](format|fm)=webp` |
+
+### About size completion
+
+Resource Timing only reports resources that the browser has already loaded. For lazy or cross-origin resources, **Complete sizes** sends a `HEAD` request via `GM_xmlhttpRequest`. If the server does not support `HEAD`, it sends a ranged `GET` request and aborts as soon as the response headers arrive. The feature:
+
+- is only available when the userscript manager supports `GM_xmlhttpRequest`;
+- processes at most 400 resources per run with a concurrency of 4;
+- only requests the resource URLs themselves and never sends data to a third-party server;
+- leaves the size as unknown when the server refuses the request.
+
+## Permissions
+
+| Permission | Purpose |
+| --- | --- |
+| `GM_setClipboard` | Copy selected links to the clipboard |
+| `GM_xmlhttpRequest` + `@connect *` | Resolve file sizes, only after the user clicks the button |
+| `GM_getValue` / `GM_setValue` | Remember preview size, sorting and copy format |
+| `GM_registerMenuCommand` | Add an "Open Resource Helper" menu entry |
+| `@match *://*/*`, `@noframes` | Run on regular pages without injecting into every iframe |
+
+## Known limitations
+
+- `data:` and `blob:` resources are ignored so the list stays readable.
+- Media delivered over WebSocket or WebRTC is not discovered.
+- Lazy-loaded images appear after scrolling; use the refresh button to rescan.
+- Resource sizes depend on `decodedBodySize`; cross-origin resources without `Timing-Allow-Origin` may remain unknown.
+- Each type keeps at most 5000 items; the panel shows a notice when the limit is reached.
+
+## Development
+
+Requires Node.js ≥ 22.18 and pnpm 10.
+
+```bash
+pnpm install       # install dependencies
+pnpm dev           # Vite development server
+pnpm build         # type-check and build dist/resource-helper.user.js
+pnpm test          # unit tests
+pnpm test:e2e      # real headless Chrome/Edge end-to-end tests
+pnpm test:all      # build + unit + e2e
+pnpm screenshot    # regenerate docs/screenshot.png
+```
+
+The end-to-end suite starts a local HTTP fixture server, launches headless Chrome or Edge, loads the real userscript, and checks more than 100 UI behaviours: filtering, regex errors, the size slider, extension toggles, sorting, copying, reset, keyboard shortcuts and dynamic resources. Set `CHROME_PATH` when the browser is not in a standard location.
+
+### Project layout
+
+```text
+src/
+  main.ts                   # mount the Shadow DOM app, expose window.ResourceHelper
+  App.vue                   # panel layout, filters, sliders, tabs, footer actions
+  components/               # robot icon, resource list, extension chips, range slider
+  core/                     # pure URL/extension classification, filtering, sorting, sniffing
+  store/useResourceStore.ts # reactive state, selection model, copy/reset/size completion
+  style.css                 # panel styles, injected inline into the Shadow DOM
+tests/
+  unit/                     # pure-function unit tests
+  e2e/                      # headless browser tests and fixtures
+scripts/                    # version check, Greasy Fork publisher, screenshot
+```
+
+### Release workflow
+
+1. Update the version in `package.json` and `src/version.ts` (a unit test keeps them in sync).
+2. Commit and push a tag:
+
+   ```bash
+   git tag v1.0.0
+   git push origin main --tags
+   ```
+
+3. `.github/workflows/release.yml` builds and tests the script, then uploads `resource-helper.user.js` to the GitHub Release.
+4. `.github/workflows/ci.yml` runs unit and browser tests on every push and pull request.
+
+#### Greasy Fork automation (optional)
+
+`.github/workflows/greasyfork.yml` and `scripts/publish-greasyfork.mjs` can upload a new version and refresh the Markdown description:
+
+1. Copy the `Cookie` request header from a signed-in Greasy Fork session.
+2. Add `GREASYFORK_COOKIE` and, after the first publish, `GREASYFORK_SCRIPT_ID` as repository secrets.
+3. Trigger the workflow manually, or let the release workflow publish after creating the release.
+
+The cookie is a login credential — keep it only in repository secrets and never commit it.
+
+## License
+
+[MIT](LICENSE) © 2026 javalittleman1

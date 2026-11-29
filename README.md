@@ -1,4 +1,6 @@
-# 资源助手 Resource Helper
+# 资源助手
+
+[简体中文](README.md) | [English](README.en.md)
 
 [![CI](https://github.com/javalittleman1/resource-helper/actions/workflows/ci.yml/badge.svg)](https://github.com/javalittleman1/resource-helper/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/javalittleman1/resource-helper)](https://github.com/javalittleman1/resource-helper/releases)
@@ -157,41 +159,6 @@ scripts/                  # 版本检查、Greasyfork 发布、截图
 pnpm build
 GREASYFORK_COOKIE="..." GREASYFORK_SCRIPT_ID=123456 pnpm publish:greasyfork
 ```
-
-## English
-
-**Resource Helper** is a Tampermonkey userscript that sniffs images, videos, audio files and links on any web page. Click the cartoon robot in the bottom-right corner to open a Shadow-DOM panel where you can:
-
-- filter URLs by substring or regular expression (case-sensitive toggle included);
-- filter by file size and hide resources with an unknown size;
-- inspect per-extension counts and toggle a whole extension on/off;
-- scale image previews from small to large;
-- sort every list by URL, type/extension or file size;
-- see selected / filtered / total counts at all times;
-- copy selected links as plain text, Markdown, HTML or JSON;
-- reset filters, selections, sorting and preview size in one click.
-
-It also discovers dynamically added resources through a `MutationObserver`, reads real network sizes from Resource Timing, and can optionally resolve missing sizes through `GM_xmlhttpRequest` (HEAD with a ranged GET fallback).
-
-### Install
-
-- Download `resource-helper.user.js` from the [latest release](https://github.com/javalittleman1/resource-helper/releases/latest) and open it with Tampermonkey.
-- Or build locally: `pnpm install && pnpm build`.
-
-### Development
-
-```bash
-pnpm install
-pnpm test            # unit tests
-pnpm build
-pnpm test:e2e        # headless Chrome end-to-end tests
-```
-
-Set `CHROME_PATH` if Chrome/Chromium is not in a standard location.
-
-### Permissions
-
-`GM_setClipboard` is used for copying, `GM_xmlhttpRequest` (with `@connect *`) only for the optional size resolution, `GM_getValue` / `GM_setValue` persist preferences, and `GM_registerMenuCommand` adds a menu shortcut. No data is sent to any third-party server.
 
 ## License
 
