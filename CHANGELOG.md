@@ -13,6 +13,7 @@
 
 - 新增 `clampFabPosition` 纯函数及单元测试。
 - 端到端测试新增机器人拖动、持久化、点击打开和重置位置断言。
+- 新增 Greasy Fork Webhook 立即同步：Release 工作流通过带 HMAC 签名的 `release` 事件触发同步，另提供手动 `Sync Greasy Fork` 工作流。
 
 ## 1.0.0 — 2026-11-29
 

@@ -26,7 +26,8 @@
     "test:e2e": "node tests/run.mjs tests/e2e",
     "test:all": "pnpm build && pnpm test && pnpm test:e2e",
     "screenshot": "node tests/screenshot.mjs",
-    "publish:greasyfork": "node scripts/publish-greasyfork.mjs"
+    "publish:greasyfork": "node scripts/publish-greasyfork.mjs",
+    "sync:greasyfork": "node scripts/greasyfork-sync.mjs"
   },
   "dependencies": {
     "vue": "^3.5.34"

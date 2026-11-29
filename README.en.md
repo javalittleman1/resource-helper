@@ -139,17 +139,24 @@ scripts/                    # version check, Greasy Fork publisher, screenshot
 3. `.github/workflows/release.yml` builds and tests the script, then uploads `resource-helper.user.js` to the GitHub Release.
 4. `.github/workflows/ci.yml` runs unit and browser tests on every push and pull request.
 
-#### Greasy Fork automation
+#### Greasy Fork immediate sync
 
 Published script: <https://greasyfork.org/scripts/608091>
 
-The listing uses Greasy Fork's built-in sync: the code comes from the latest GitHub Release asset, and the Markdown description comes from [GREASYKFORK.md](GREASYKFORK.md). After pushing a new tag, click "Update settings and sync now" on the Greasy Fork admin page for the script, or wait for the automatic check.
+After a GitHub Release is created, the `sync` job in `release.yml` calls `scripts/greasyfork-sync.mjs`. That script signs a GitHub `release` event with HMAC and posts it to the Greasy Fork webhook. Greasy Fork fetches `resource-helper.user.js` from the Release and updates the script immediately — no waiting for the daily check.
 
-`.github/workflows/greasyfork.yml` and `scripts/publish-greasyfork.mjs` remain available as an immediate-upload fallback:
+Configure these repository secrets:
+
+- `GREASYFORK_WEBHOOK_URL` — the Payload URL shown on Greasy Fork's "Set up webhook" page;
+- `GREASYFORK_WEBHOOK_SECRET` — the Secret Token generated on that page.
+
+You can also run the **Sync Greasy Fork** workflow manually with an existing tag (for example `v1.0.1`). The code sync identifier is still the GitHub Release `latest` asset; the Markdown description is refreshed by Greasy Fork's additional-info sync from `GREASYKFORK.md` once a day.
+
+`.github/workflows/greasyfork.yml` and `scripts/publish-greasyfork.mjs` remain as a cookie-based fallback:
 
 1. Copy the `Cookie` request header from a signed-in Greasy Fork session.
 2. Add `GREASYFORK_COOKIE` and `GREASYFORK_SCRIPT_ID` (this script uses `608091`) as repository secrets.
-3. Trigger the workflow manually, or let the release workflow publish after creating the release.
+3. Trigger the workflow manually, or run `pnpm publish:greasyfork` locally.
 
 The cookie is a login credential — keep it only in repository secrets and never commit it.
 

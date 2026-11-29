@@ -1,0 +1,37 @@
+name: Sync Greasy Fork
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to sync (must already exist, e.g. v1.0.1)
+        required: true
+      release_name:
+        description: Optional release title shown as the changelog
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  sync:
+    name: Trigger Greasy Fork webhook
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Sync release
+        run: node scripts/greasyfork-sync.mjs
+        env:
+          GREASYFORK_WEBHOOK_URL: ${{ secrets.GREASYFORK_WEBHOOK_URL }}
+          GREASYFORK_WEBHOOK_SECRET: ${{ secrets.GREASYFORK_WEBHOOK_SECRET }}
+          GREASYFORK_SCRIPT_ID: '608091'
+          RELEASE_TAG: ${{ inputs.tag }}
+          RELEASE_NAME: ${{ inputs.release_name || format('资源助手 {0}', inputs.tag) }}

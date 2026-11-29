@@ -55,11 +55,25 @@ jobs:
           generate_release_notes: true
           make_latest: true
 
-      - name: Publish to Greasy Fork (optional)
-        continue-on-error: true
-        run: node scripts/publish-greasyfork.mjs
+  sync:
+    name: Sync Greasy Fork
+    needs: release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Trigger Greasy Fork webhook
+        run: node scripts/greasyfork-sync.mjs
         env:
-          GREASYFORK_COOKIE: ${{ secrets.GREASYFORK_COOKIE }}
-          GREASYFORK_SCRIPT_ID: ${{ secrets.GREASYFORK_SCRIPT_ID }}
-          GREASYFORK_CHANGELOG: ${{ github.ref_name }}
-          GREASYFORK_REQUIRE_ID: '1'
+          GREASYFORK_WEBHOOK_URL: ${{ secrets.GREASYFORK_WEBHOOK_URL }}
+          GREASYFORK_WEBHOOK_SECRET: ${{ secrets.GREASYFORK_WEBHOOK_SECRET }}
+          GREASYFORK_SCRIPT_ID: '608091'
+          RELEASE_TAG: ${{ github.ref_name }}
+          RELEASE_NAME: 资源助手 ${{ github.ref_name }}
+
