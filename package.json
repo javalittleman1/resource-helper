@@ -1,0 +1,41 @@
+{
+  "name": "resource-helper",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "资源助手：嗅探、筛选并复制网页中的图片、视频、音频与链接",
+  "author": "javalittleman1",
+  "license": "MIT",
+  "homepage": "https://github.com/javalittleman1/resource-helper",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/javalittleman1/resource-helper.git"
+  },
+  "bugs": {
+    "url": "https://github.com/javalittleman1/resource-helper/issues"
+  },
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "vue-tsc -b && vite build",
+    "preview": "vite preview",
+    "typecheck": "vue-tsc -b",
+    "test": "node tests/run.mjs tests/unit",
+    "test:e2e": "node tests/run.mjs tests/e2e",
+    "test:all": "pnpm build && pnpm test && pnpm test:e2e",
+    "screenshot": "node tests/screenshot.mjs",
+    "publish:greasyfork": "node scripts/publish-greasyfork.mjs"
+  },
+  "dependencies": {
+    "vue": "^3.5.34"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "^6.0.6",
+    "typescript": "^6.0.3",
+    "vite": "^8.0.11",
+    "vite-plugin-monkey": "^8.0.0",
+    "vue-tsc": "^3.2.8"
+  }
+}

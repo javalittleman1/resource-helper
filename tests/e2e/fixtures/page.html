@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <title>资源助手 E2E fixture</title>
+    <link rel="icon" href="data:," />
+    <meta property="og:image" content="/assets/og.svg" />
+    <script>
+      window.__rhErrors = [];
+      window.addEventListener('error', function (event) {
+        window.__rhErrors.push('error: ' + (event.message || event.type));
+      });
+      window.addEventListener('unhandledrejection', function (event) {
+        window.__rhErrors.push('unhandledrejection: ' + String(event.reason));
+      });
+    </script>
+    <style>
+      body {
+        font-family: sans-serif;
+        margin: 20px;
+      }
+      .bg {
+        width: 24px;
+        height: 24px;
+        background-image: url('/assets/bg.svg');
+      }
+      .inline-bg {
+        width: 24px;
+        height: 24px;
+        background: url('/assets/inline.svg') no-repeat;
+      }
+      img {
+        width: 40px;
+        height: 30px;
+        object-fit: contain;
+      }
+      video,
+      audio {
+        width: 120px;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Resource Helper fixture page</h1>
+
+    <img id="red" src="/assets/red.svg" alt="red" />
+    <img id="blue" src="/assets/blue.svg" srcset="/assets/blue.svg 1x, /assets/blue-2x.svg 2x" alt="blue" />
+    <img id="blue-2x" src="/assets/blue-2x.svg" alt="blue 2x" />
+    <img id="green" src="/assets/green.svg" alt="green" />
+    <img id="logo" src="/assets/logo.png" alt="logo" />
+    <img id="missing" src="/assets/missing.svg" alt="missing (404)" />
+
+    <div class="bg" title="css background"></div>
+    <div class="inline-bg" title="inline css background"></div>
+
+    <video src="/media/clip.mp4" preload="metadata"></video>
+    <video preload="none">
+      <source src="/media/stream.webm" type="video/webm" />
+    </video>
+
+    <audio src="/media/tone.mp3" preload="metadata"></audio>
+    <audio preload="none">
+      <source src="/media/tone.ogg" type="audio/ogg" />
+    </audio>
+
+    <p>
+      <a href="/files/report.pdf">report.pdf</a>
+      <a href="/files/archive.zip">archive.zip</a>
+      <a href="/files/notes.txt">notes.txt</a>
+      <a href="/page/about">about page</a>
+      <a href="/assets/red.svg">red image as link</a>
+    </p>
+
+    <script src="/resource-helper.user.js"></script>
+    <script src="/inpage.js"></script>
+  </body>
+</html>

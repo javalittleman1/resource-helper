@@ -1,0 +1,65 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build, test and publish
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Check tag matches package version
+        run: node scripts/check-version.mjs "${{ github.ref_name }}"
+
+      - name: Unit tests
+        run: pnpm test
+
+      - name: Build userscript
+        run: pnpm build
+
+      - name: End-to-end tests (headless Chrome)
+        run: pnpm test:e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: 资源助手 ${{ github.ref_name }}
+          files: |
+            dist/resource-helper.user.js
+            GREASYKFORK.md
+            CHANGELOG.md
+          generate_release_notes: true
+          make_latest: true
+
+      - name: Publish to Greasy Fork (optional)
+        continue-on-error: true
+        run: node scripts/publish-greasyfork.mjs
+        env:
+          GREASYFORK_COOKIE: ${{ secrets.GREASYFORK_COOKIE }}
+          GREASYFORK_SCRIPT_ID: ${{ secrets.GREASYFORK_SCRIPT_ID }}
+          GREASYFORK_CHANGELOG: ${{ github.ref_name }}
+          GREASYFORK_REQUIRE_ID: '1'

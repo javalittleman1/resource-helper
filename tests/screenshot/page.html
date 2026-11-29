@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <title>Lumen Gallery · 资源助手演示</title>
+    <link rel="icon" href="data:," />
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: #f3f6fc;
+        color: #16203a;
+        font-family:
+          -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei',
+          sans-serif;
+      }
+      header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 22px 48px;
+        background: rgba(255, 255, 255, 0.8);
+        border-bottom: 1px solid #e3e9f4;
+      }
+      .logo {
+        font-size: 18px;
+        font-weight: 800;
+        letter-spacing: 0.04em;
+        color: #3454d1;
+      }
+      nav {
+        display: flex;
+        gap: 22px;
+        color: #67748e;
+        font-size: 14px;
+      }
+      main {
+        max-width: 1180px;
+        margin: 0 auto;
+        padding: 40px 32px 80px;
+      }
+      h1 {
+        margin: 0 0 8px;
+        font-size: 38px;
+        letter-spacing: -0.02em;
+      }
+      p.subtitle {
+        margin: 0 0 28px;
+        color: #67748e;
+        font-size: 15px;
+      }
+      .gallery {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 16px;
+      }
+      .gallery img {
+        width: 100%;
+        aspect-ratio: 4 / 3;
+        object-fit: cover;
+        border-radius: 14px;
+        background: #dbe4f5;
+        box-shadow: 0 10px 24px rgba(23, 43, 99, 0.1);
+      }
+      .media {
+        display: flex;
+        gap: 18px;
+        margin-top: 28px;
+        flex-wrap: wrap;
+      }
+      .media video,
+      .media audio {
+        width: 280px;
+        border-radius: 12px;
+        background: #dbe4f5;
+      }
+      .links {
+        margin-top: 30px;
+        display: flex;
+        gap: 12px;
+        flex-wrap: wrap;
+      }
+      .links a {
+        padding: 8px 14px;
+        border-radius: 999px;
+        background: #fff;
+        border: 1px solid #e3e9f4;
+        color: #3454d1;
+        text-decoration: none;
+        font-size: 13px;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="logo">LUMEN GALLERY</div>
+      <nav>
+        <span>灵感</span>
+        <span>摄影</span>
+        <span>关于</span>
+      </nav>
+    </header>
+    <main>
+      <h1>夏日灵感精选</h1>
+      <p class="subtitle">一组用于演示资源助手的示例图片、视频与音频素材。</p>
+
+      <div class="gallery">
+        <img src="/gallery/aurora.jpg" alt="aurora" />
+        <img src="/gallery/forest.jpg" alt="forest" />
+        <img src="/gallery/ocean.webp" alt="ocean" />
+        <img src="/gallery/desert.png" alt="desert" />
+        <img src="/gallery/neon.jpg" alt="neon" />
+        <img src="/gallery/portrait.jpg" alt="portrait" />
+        <img src="/gallery/abstract.webp" alt="abstract" />
+        <img src="/gallery/texture.png" alt="texture" />
+        <img src="/gallery/sky.jpg" alt="sky" />
+        <img src="/gallery/minimal.svg" alt="minimal" />
+        <img src="/gallery/retro.gif" alt="retro" />
+        <img src="/gallery/wide.jpg" alt="wide" />
+      </div>
+
+      <div class="media">
+        <video src="/media/showreel.mp4" preload="metadata"></video>
+        <video preload="none"><source src="/media/interview.webm" type="video/webm" /></video>
+        <video preload="none"><source src="/media/live.m3u8" type="application/vnd.apple.mpegurl" /></video>
+        <audio src="/media/ambient.mp3" preload="metadata"></audio>
+        <audio preload="none"><source src="/media/piano.wav" type="audio/wav" /></audio>
+      </div>
+
+      <div class="links">
+        <a href="/download/press-kit.zip">Press kit</a>
+        <a href="/download/catalog-2026.pdf">Catalog PDF</a>
+        <a href="/download/readme.txt">Readme</a>
+        <a href="/download/design.fig">Design file</a>
+        <a href="/collections/summer">Summer collection</a>
+        <a href="/about">About us</a>
+      </div>
+    </main>
+
+    <script src="/resource-helper.user.js"></script>
+    <script>
+      (function () {
+        var attempts = 0;
+        var timer = setInterval(function () {
+          if (!window.ResourceHelper) {
+            attempts += 1;
+            if (attempts > 120) clearInterval(timer);
+            return;
+          }
+          clearInterval(timer);
+          setTimeout(function () {
+            window.ResourceHelper.open();
+          }, 2200);
+        }, 80);
+      })();
+    </script>
+  </body>
+</html>

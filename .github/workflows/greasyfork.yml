@@ -1,0 +1,45 @@
+name: Publish to Greasy Fork
+
+on:
+  workflow_dispatch:
+    inputs:
+      changelog:
+        description: Changelog shown on the new Greasy Fork version
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    name: Upload userscript to Greasy Fork
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build userscript
+        run: pnpm build
+
+      - name: Publish to Greasy Fork
+        run: node scripts/publish-greasyfork.mjs
+        env:
+          GREASYFORK_COOKIE: ${{ secrets.GREASYFORK_COOKIE }}
+          GREASYFORK_SCRIPT_ID: ${{ secrets.GREASYFORK_SCRIPT_ID }}
+          GREASYFORK_CHANGELOG: ${{ inputs.changelog }}
+          GREASYFORK_REQUIRE_ID: '1'

@@ -1,0 +1,443 @@
+import { computed, reactive, ref, watch } from 'vue';
+import { copyText } from '../core/clipboard.ts';
+import { extensionFromMime, kindFromExtension, kindFromMime } from '../core/classify.ts';
+import {
+  compileUrlMatcher,
+  countSelected,
+  extensionStats,
+  invertListSelection,
+  maxKnownSize,
+  setExtensionSelection,
+  setListSelection,
+  sortItems,
+} from '../core/filter.ts';
+import { buildCopyText } from '../core/format.ts';
+import { cancelSizeFetch, fetchMissingSizes, hasSizeFetcher } from '../core/sizeFetcher.ts';
+import { ResourceSniffer } from '../core/sniff.ts';
+import { loadStored, saveStored } from '../core/storage.ts';
+import type {
+  CopyFormat,
+  FilterState,
+  RawResource,
+  ResourceItem,
+  ResourceKind,
+  SortKey,
+  SortState,
+} from '../core/types.ts';
+import { extensionFromUrl } from '../core/url.ts';
+
+export const KINDS: ResourceKind[] = ['image', 'video', 'audio', 'link'];
+
+const DEFAULT_THUMB_SIZE = 160;
+const MAX_ITEMS_PER_KIND = 5000;
+
+const DEFAULT_SORTS: Record<ResourceKind, SortState> = {
+  image: { key: 'url', dir: 'asc' },
+  video: { key: 'url', dir: 'asc' },
+  audio: { key: 'url', dir: 'asc' },
+  link: { key: 'url', dir: 'asc' },
+};
+
+interface StoredSettings {
+  thumbSize?: number;
+  copyFormat?: CopyFormat;
+  sorts?: Partial<Record<ResourceKind, SortState>>;
+}
+
+function loadSettings(): StoredSettings {
+  const stored = loadStored<StoredSettings>('settings', {});
+  return stored && typeof stored === 'object' ? stored : {};
+}
+
+function createSorts(saved: StoredSettings['sorts']): Record<ResourceKind, SortState> {
+  const sorts = {} as Record<ResourceKind, SortState>;
+  for (const kind of KINDS) {
+    const value = saved?.[kind];
+    const validKey = value?.key === 'url' || value?.key === 'type' || value?.key === 'size';
+    const validDir = value?.dir === 'asc' || value?.dir === 'desc';
+    sorts[kind] =
+      validKey && validDir ? { key: value.key as SortKey, dir: value.dir as SortState['dir'] } : { ...DEFAULT_SORTS[kind] };
+  }
+  return sorts;
+}
+
+const saved = loadSettings();
+
+const items = ref<ResourceItem[]>([]);
+const index = new Map<string, ResourceItem>();
+const itemCounts = new Map<ResourceKind, number>();
+const extensionOverrides = new Map<string, boolean>();
+
+const filter = reactive<FilterState>({
+  keyword: '',
+  mode: 'contains',
+  caseSensitive: false,
+  minSize: 0,
+  hideUnknownSize: false,
+});
+
+const activeKind = ref<ResourceKind>('image');
+const sorts = reactive<Record<ResourceKind, SortState>>(createSorts(saved.sorts));
+const thumbSize = ref(
+  typeof saved.thumbSize === 'number' && Number.isFinite(saved.thumbSize)
+    ? Math.min(320, Math.max(80, saved.thumbSize))
+    : DEFAULT_THUMB_SIZE,
+);
+const copyFormat = ref<CopyFormat>(
+  saved.copyFormat === 'markdown' || saved.copyFormat === 'html' || saved.copyFormat === 'json'
+    ? saved.copyFormat
+    : 'text',
+);
+
+const isOpen = ref(false);
+const truncated = ref(false);
+const toast = ref<{ message: string; type: 'success' | 'error' | 'info'; id: number } | null>(null);
+const sizeProgress = reactive({ running: false, done: 0, total: 0 });
+
+let toastTimer: ReturnType<typeof setTimeout> | null = null;
+let toastId = 0;
+let sniffer: ResourceSniffer | null = null;
+
+function showToast(message: string, type: 'success' | 'error' | 'info' = 'success'): void {
+  toastId += 1;
+  toast.value = { message, type, id: toastId };
+  if (toastTimer !== null) clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    toast.value = null;
+    toastTimer = null;
+  }, 2600);
+}
+
+function persistSettings(): void {
+  const payload: StoredSettings = {
+    thumbSize: thumbSize.value,
+    copyFormat: copyFormat.value,
+    sorts: { ...sorts },
+  };
+  saveStored('settings', payload);
+}
+
+watch([thumbSize, copyFormat], persistSettings);
+
+function mergeResources(resources: RawResource[]): void {
+  let hitLimit = false;
+  for (const raw of resources) {
+    const existing = index.get(raw.url);
+    if (existing) {
+      if (existing.size < 0 && typeof raw.size === 'number' && raw.size > 0) {
+        existing.size = raw.size;
+      }
+      if (!existing.mime && raw.mime) existing.mime = raw.mime;
+      if (existing.kind === 'link' && raw.kind && raw.kind !== 'link') {
+        existing.kind = raw.kind;
+      }
+      continue;
+    }
+
+    const extFromUrl = extensionFromUrl(raw.url);
+    const ext = extFromUrl || extensionFromMime(raw.mime) || '';
+    const kind =
+      raw.kind ?? kindFromMime(raw.mime) ?? kindFromExtension(ext) ?? 'link';
+    const count = itemCounts.get(kind) ?? 0;
+    if (count >= MAX_ITEMS_PER_KIND) {
+      if (!truncated.value) {
+        truncated.value = true;
+        hitLimit = true;
+      }
+      continue;
+    }
+
+    const overrideKey = `${kind}:${ext}`;
+    const next: ResourceItem = {
+      url: raw.url,
+      kind,
+      ext,
+      mime: raw.mime ?? '',
+      size: typeof raw.size === 'number' && raw.size > 0 ? raw.size : -1,
+      source: raw.source,
+      selected: extensionOverrides.get(overrideKey) ?? true,
+      discoveredAt: Date.now(),
+    };
+
+    items.value.push(next);
+    const stored = items.value[items.value.length - 1];
+    if (!stored) continue;
+    index.set(next.url, stored);
+    itemCounts.set(kind, count + 1);
+  }
+
+  if (hitLimit) showToast('资源数量已达上限，仅保留前 5000 条/类', 'info');
+}
+
+const matcher = computed(() =>
+  compileUrlMatcher(filter.keyword, filter.mode, filter.caseSensitive),
+);
+const filterError = computed(() => matcher.value.error);
+
+const itemsByKind = computed<Record<ResourceKind, ResourceItem[]>>(() => {
+  const groups: Record<ResourceKind, ResourceItem[]> = {
+    image: [],
+    video: [],
+    audio: [],
+    link: [],
+  };
+  for (const item of items.value) groups[item.kind].push(item);
+  return groups;
+});
+
+const filteredByKind = computed<Record<ResourceKind, ResourceItem[]>>(() => {
+  const groups: Record<ResourceKind, ResourceItem[]> = {
+    image: [],
+    video: [],
+    audio: [],
+    link: [],
+  };
+  const match = matcher.value;
+  for (const item of items.value) {
+    if (!match.test(item.url)) continue;
+    if (item.size < 0) {
+      if (filter.hideUnknownSize) continue;
+    } else if (filter.minSize > 0 && item.size < filter.minSize) {
+      continue;
+    }
+    groups[item.kind].push(item);
+  }
+  return groups;
+});
+
+const sortedByKind = computed<Record<ResourceKind, ResourceItem[]>>(() => {
+  const groups = filteredByKind.value;
+  return {
+    image: sortItems(groups.image, sorts.image),
+    video: sortItems(groups.video, sorts.video),
+    audio: sortItems(groups.audio, sorts.audio),
+    link: sortItems(groups.link, sorts.link),
+  };
+});
+
+const currentAll = computed(() => itemsByKind.value[activeKind.value]);
+const currentFiltered = computed(() => filteredByKind.value[activeKind.value]);
+const currentSorted = computed(() => sortedByKind.value[activeKind.value]);
+
+const stats = computed(() => {
+  const filtered = currentFiltered.value;
+  return {
+    total: currentAll.value.length,
+    filtered: filtered.length,
+    selected: countSelected(filtered),
+  };
+});
+
+const extensionStatsForActive = computed(() =>
+  extensionStats(currentAll.value, currentFiltered.value),
+);
+
+const maxKnown = computed(() => maxKnownSize(currentAll.value));
+
+const totalCount = computed(() => items.value.length);
+
+const knownSizeCount = computed(() => currentFiltered.value.filter((item) => item.size > 0).length);
+
+function ensureActiveTab(): void {
+  if (currentAll.value.length > 0 || filter.keyword) return;
+  const candidate = KINDS.find((kind) => itemsByKind.value[kind].length > 0);
+  if (candidate) activeKind.value = candidate;
+}
+
+function openPanel(): void {
+  ensureActiveTab();
+  isOpen.value = true;
+}
+
+function closePanel(): void {
+  isOpen.value = false;
+}
+
+function togglePanel(): void {
+  if (isOpen.value) closePanel();
+  else openPanel();
+}
+
+function setActiveKind(kind: ResourceKind): void {
+  activeKind.value = kind;
+}
+
+function setSort(key: SortKey): void {
+  const sort = sorts[activeKind.value];
+  if (sort.key === key) {
+    sort.dir = sort.dir === 'asc' ? 'desc' : 'asc';
+  } else {
+    sort.key = key;
+    sort.dir = key === 'size' ? 'desc' : 'asc';
+  }
+  persistSettings();
+}
+
+function setThumbSize(value: number): void {
+  thumbSize.value = Math.min(320, Math.max(80, Math.round(value)));
+}
+
+function setCopyFormat(value: CopyFormat): void {
+  copyFormat.value = value;
+}
+
+function toggleItem(item: ResourceItem): void {
+  item.selected = !item.selected;
+}
+
+function toggleExtension(ext: string): void {
+  const all = currentAll.value;
+  const filtered = currentFiltered.value;
+  const visible = filtered.filter((item) => item.ext === ext);
+  const allVisibleSelected = visible.length > 0 && visible.every((item) => item.selected);
+  const next = !allVisibleSelected;
+  setExtensionSelection(all, ext, next);
+  extensionOverrides.set(`${activeKind.value}:${ext}`, next);
+}
+
+function selectFiltered(value: boolean): void {
+  setListSelection(currentFiltered.value, value);
+}
+
+function invertFiltered(): void {
+  invertListSelection(currentFiltered.value);
+}
+
+async function copySelected(): Promise<number> {
+  const selected = currentSorted.value.filter((item) => item.selected);
+  if (selected.length === 0) {
+    showToast('当前没有已勾选的资源', 'error');
+    return 0;
+  }
+
+  const text = buildCopyText(selected, copyFormat.value);
+  const ok = await copyText(text);
+  if (ok) showToast(`已复制 ${selected.length} 条链接`, 'success');
+  else showToast('复制失败，请检查浏览器剪贴板权限', 'error');
+  return ok ? selected.length : 0;
+}
+
+function reset(): void {
+  filter.keyword = '';
+  filter.mode = 'contains';
+  filter.caseSensitive = false;
+  filter.minSize = 0;
+  filter.hideUnknownSize = false;
+
+  for (const item of items.value) item.selected = true;
+  extensionOverrides.clear();
+
+  for (const kind of KINDS) sorts[kind] = { ...DEFAULT_SORTS[kind] };
+  thumbSize.value = DEFAULT_THUMB_SIZE;
+
+  cancelSizeFetch();
+  sizeProgress.running = false;
+  sizeProgress.done = 0;
+  sizeProgress.total = 0;
+
+  activeKind.value = 'image';
+  ensureActiveTab();
+  persistSettings();
+  showToast('已重置全部筛选、勾选与排序', 'info');
+}
+
+async function fillSizes(): Promise<void> {
+  if (!hasSizeFetcher()) {
+    showToast('当前环境不支持 GM_xmlhttpRequest，无法补全大小', 'error');
+    return;
+  }
+  if (sizeProgress.running) {
+    cancelSizeFetch();
+    sizeProgress.running = false;
+    showToast('已取消大小补全', 'info');
+    return;
+  }
+
+  const targets = currentFiltered.value.filter((item) => item.size < 0);
+  if (targets.length === 0) {
+    showToast('当前列表中所有资源都已有大小', 'info');
+    return;
+  }
+
+  sizeProgress.running = true;
+  sizeProgress.done = 0;
+  sizeProgress.total = Math.min(targets.length, 400);
+
+  try {
+    const resolved = await fetchMissingSizes(targets, {
+      concurrency: 4,
+      limit: 400,
+      onProgress: (done, total) => {
+        sizeProgress.done = done;
+        sizeProgress.total = total;
+      },
+      onSize: (item, size) => {
+        item.size = size;
+      },
+    });
+    showToast(`大小补全完成，更新 ${resolved} 条`, 'success');
+  } finally {
+    sizeProgress.running = false;
+  }
+}
+
+function startSniffing(doc: Document = document): void {
+  if (sniffer) return;
+  sniffer = new ResourceSniffer(doc, { onResources: mergeResources });
+  sniffer.start();
+}
+
+function stopSniffing(): void {
+  sniffer?.stop();
+  sniffer = null;
+}
+
+function refresh(): void {
+  sniffer?.rescan();
+  showToast('已重新嗅探当前页面', 'info');
+}
+
+export function useResourceStore() {
+  return {
+    items,
+    filter,
+    filterError,
+    activeKind,
+    sorts,
+    thumbSize,
+    copyFormat,
+    isOpen,
+    toast,
+    sizeProgress,
+    truncated,
+    stats,
+    totalCount,
+    knownSizeCount,
+    maxKnown,
+    extensionStats: extensionStatsForActive,
+    itemsByKind,
+    filteredByKind,
+    sortedByKind,
+    currentSorted,
+    sizeFetcherAvailable: hasSizeFetcher,
+    openPanel,
+    closePanel,
+    togglePanel,
+    ensureActiveTab,
+    setActiveKind,
+    setSort,
+    setThumbSize,
+    setCopyFormat,
+    toggleItem,
+    toggleExtension,
+    selectFiltered,
+    invertFiltered,
+    copySelected,
+    reset,
+    fillSizes,
+    startSniffing,
+    stopSniffing,
+    refresh,
+    showToast,
+  };
+}

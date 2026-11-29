@@ -1,0 +1,564 @@
+(async function () {
+  'use strict';
+
+  const results = { checks: [], errors: [], consoleErrors: [] };
+  const nativeConsoleError = console.error.bind(console);
+  console.error = function (...args) {
+    results.consoleErrors.push(args.map(String).join(' '));
+    nativeConsoleError(...args);
+  };
+
+  const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  async function waitUntil(fn, label, timeout = 10000) {
+    const start = performance.now();
+    for (;;) {
+      let value = false;
+      try {
+        value = fn();
+      } catch {
+        value = false;
+      }
+      if (value) return true;
+      if (performance.now() - start > timeout) throw new Error(`Timed out waiting for ${label}`);
+      await sleep(40);
+    }
+  }
+
+  function shadowRoot() {
+    const host = document.getElementById('resource-helper-host');
+    return host ? host.shadowRoot : null;
+  }
+
+  function $(selector) {
+    const root = shadowRoot();
+    const element = root ? root.querySelector(selector) : null;
+    if (!element) throw new Error(`Missing element: ${selector}`);
+    return element;
+  }
+
+  function $$(selector) {
+    const root = shadowRoot();
+    return root ? Array.from(root.querySelectorAll(selector)) : [];
+  }
+
+  function text(selector) {
+    return ($(selector).textContent || '').trim();
+  }
+
+  function digits(value) {
+    const parsed = Number(String(value).replace(/[^0-9]/g, ''));
+    return Number.isFinite(parsed) ? parsed : 0;
+  }
+
+  function tabCount(kind) {
+    return digits(text(`[data-tab-count="${kind}"]`));
+  }
+
+  function stat(name) {
+    return digits(text(`[data-${name}-count]`));
+  }
+
+  function check(name, condition, detail) {
+    results.checks.push({
+      name,
+      pass: Boolean(condition),
+      detail: detail === undefined ? null : detail,
+    });
+  }
+
+  function equal(name, actual, expected) {
+    check(name, Object.is(actual, expected), { actual, expected });
+  }
+
+  function includes(name, haystack, needle) {
+    check(name, String(haystack).includes(needle), {
+      haystack: String(haystack).slice(0, 240),
+      needle,
+    });
+  }
+
+  async function click(element) {
+    element.click();
+    await sleep(80);
+  }
+
+  function setInput(element, value) {
+    element.value = value;
+    element.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+
+  function setSelect(element, value) {
+    element.value = value;
+    element.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+
+  function rangeByLabel(label) {
+    const wrapper = $$('.rh-slider').find((element) =>
+      (element.textContent || '').includes(label),
+    );
+    if (!wrapper) throw new Error(`Slider not found: ${label}`);
+    return wrapper.querySelector('input');
+  }
+
+  async function setRange(label, value) {
+    const input = rangeByLabel(label);
+    input.value = String(value);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    await sleep(90);
+  }
+
+  function buttonByText(label) {
+    return $$('.rh-text-btn').find((element) => (element.textContent || '').trim() === label);
+  }
+
+  function cards() {
+    return $$('.rh-card');
+  }
+
+  function rows() {
+    return $$('.rh-row');
+  }
+
+  function chip(ext) {
+    const root = shadowRoot();
+    if (!root) return null;
+    return root.querySelector(`.rh-chip[data-ext="${ext}"]`);
+  }
+
+  function chipNumbers(ext) {
+    const element = chip(ext);
+    if (!element) return null;
+    return {
+      count: Number(element.getAttribute('data-count')),
+      selected: Number(element.getAttribute('data-selected')),
+      text: (element.textContent || '').trim(),
+      checked: element.classList.contains('rh-chip-checked'),
+      partial: element.classList.contains('rh-chip-partial'),
+    };
+  }
+
+  async function report() {
+    results.errors = results.errors.concat(window.__rhErrors || []);
+    const payload = JSON.stringify(results);
+    try {
+      await fetch('/__results', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: payload,
+        keepalive: true,
+      });
+    } catch {
+      try {
+        const xhr = new XMLHttpRequest();
+        xhr.open('POST', '/__results');
+        xhr.setRequestHeader('Content-Type', 'application/json');
+        xhr.send(payload);
+      } catch {
+        /* nothing more we can do */
+      }
+    }
+  }
+
+  try {
+    await waitUntil(() => window.ResourceHelper && shadowRoot(), 'userscript boot', 15000);
+    await waitUntil(
+      () => Array.from(document.images).every((image) => image.complete),
+      'fixture images to load',
+      10000,
+    );
+    await sleep(250);
+  } catch (error) {
+    results.errors.push('boot failed: ' + String(error));
+    await report();
+    return;
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* 1. Floating robot button and panel                                  */
+  /* ------------------------------------------------------------------ */
+  try {
+    const fab = $('[data-fab]');
+    check('floating robot button is rendered', Boolean(fab.querySelector('svg')));
+    check('floating badge shows the total resource count', digits(text('[data-fab-badge]')) === 17, text('[data-fab-badge]'));
+
+    await click(fab);
+    await waitUntil(() => shadowRoot().querySelector('.rh-panel'), 'panel to open', 5000);
+    check('panel opens when the robot button is clicked', Boolean($('.rh-panel')));
+    includes('header shows the total count', text('[data-header-total]'), '17');
+  } catch (error) {
+    check('panel open block', false, String(error));
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* 2. Initial sniffing counts                                          */
+  /* ------------------------------------------------------------------ */
+  try {
+    await waitUntil(() => tabCount('image') >= 9, 'initial sniffing', 10000);
+    await waitUntil(() => {
+      try {
+        return Number(rangeByLabel('文件大小').max) >= 3000;
+      } catch {
+        return false;
+      }
+    }, 'performance sizes', 10000);
+    await sleep(150);
+
+    equal('image tab count', tabCount('image'), 9);
+    equal('video tab count', tabCount('video'), 2);
+    equal('audio tab count', tabCount('audio'), 2);
+    equal('link tab count', tabCount('link'), 4);
+    equal('image grid card count', cards().length, 9);
+    equal('filtered stat initial', stat('filtered'), 9);
+    equal('selected stat initial', stat('selected'), 9);
+    equal('total stat initial', stat('total'), 9);
+
+    const svgChip = chipNumbers('svg');
+    const pngChip = chipNumbers('png');
+    equal('svg extension chip count', svgChip && svgChip.count, 8);
+    equal('png extension chip count', pngChip && pngChip.count, 1);
+    check('extension chips are checked by default', Boolean(svgChip && svgChip.checked));
+
+    includes('default sorting is by URL', text('[data-sort="url"]'), '↑');
+  } catch (error) {
+    check('initial counts block', false, String(error));
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* 3. Image preview size slider                                        */
+  /* ------------------------------------------------------------------ */
+  try {
+    const grid = $('.rh-grid');
+    equal('default preview size', grid.style.getPropertyValue('--rh-thumb'), '160px');
+
+    await setRange('预览尺寸', 280);
+    equal(
+      'preview size slider scales the grid',
+      $('.rh-grid').style.getPropertyValue('--rh-thumb'),
+      '280px',
+    );
+    const thumbHeight = parseFloat(getComputedStyle($('.rh-thumb')).height);
+    check('thumbnail height follows the slider', Math.abs(thumbHeight - 280) < 2, thumbHeight);
+
+    await setRange('预览尺寸', 160);
+  } catch (error) {
+    check('preview slider block', false, String(error));
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* 4. URL filtering: containing text                                   */
+  /* ------------------------------------------------------------------ */
+  try {
+    const input = $('[data-filter-input]');
+    setInput(input, 'blue');
+    await sleep(150);
+
+    equal('URL filter narrows the list', stat('filtered'), 2);
+    equal('URL filter keeps the total', stat('total'), 9);
+    equal('selection follows the filtered list', stat('selected'), 2);
+    equal('filtered image cards', cards().length, 2);
+    equal('tab badge stays at the total', tabCount('image'), 9);
+
+    const svgChip = chipNumbers('svg');
+    const pngChip = chipNumbers('png');
+    equal('filter updates the svg extension count', svgChip && svgChip.count, 2);
+    equal('filter updates the png extension count', pngChip && pngChip.count, 0);
+
+    setInput(input, '');
+    await sleep(120);
+    equal('clearing the URL filter restores the list', stat('filtered'), 9);
+  } catch (error) {
+    check('URL contains filter block', false, String(error));
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* 5. Regex filtering and invalid regex handling                       */
+  /* ------------------------------------------------------------------ */
+  try {
+    await click($('[data-mode="regex"]'));
+    const input = $('[data-filter-input]');
+    setInput(input, 'blue.*2x');
+    await sleep(150);
+    equal('regex filter narrows the list', stat('filtered'), 1);
+    includes('regex filter URL', $('.rh-card').getAttribute('data-url'), 'blue-2x.svg');
+
+    setInput(input, '[');
+    await sleep(150);
+    check('invalid regex shows an error', Boolean($('[data-filter-error]')));
+    equal('invalid regex keeps every item visible', stat('filtered'), 9);
+
+    setInput(input, '');
+    await click($('[data-mode="contains"]'));
+    await sleep(100);
+    equal('switch back to contains mode', stat('filtered'), 9);
+  } catch (error) {
+    check('regex filter block', false, String(error));
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* 6. File size slider                                                 */
+  /* ------------------------------------------------------------------ */
+  try {
+    const sizeSlider = rangeByLabel('文件大小');
+    check('size slider has a useful range', Number(sizeSlider.max) >= 3000, sizeSlider.max);
+
+    await setRange('文件大小', 2500);
+    equal('size filter hides smaller files', stat('filtered'), 2);
+    equal('size filter keeps unknown sizes visible', cards().length, 2);
+    equal('size filter updates svg chip', chipNumbers('svg') && chipNumbers('svg').count, 2);
+    equal('size filter updates png chip', chipNumbers('png') && chipNumbers('png').count, 0);
+
+    const hideUnknownLabel = $$('.rh-check-label').find((label) =>
+      (label.textContent || '').includes('隐藏未知'),
+    );
+    check('hide-unknown checkbox exists', Boolean(hideUnknownLabel));
+    await click(hideUnknownLabel.querySelector('input'));
+    equal('hide unknown sizes toggle', stat('filtered'), 1);
+    equal('hide unknown updates chips', chipNumbers('svg') && chipNumbers('svg').count, 1);
+
+    await click(hideUnknownLabel.querySelector('input'));
+    await setRange('文件大小', 0);
+    equal('resetting the size filter restores everything', stat('filtered'), 9);
+  } catch (error) {
+    check('size slider block', false, String(error));
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* 7. Sorting                                                          */
+  /* ------------------------------------------------------------------ */
+  try {
+    await click($('[data-sort="size"]'));
+    let sizes = cards().map((card) => Number(card.getAttribute('data-size')));
+    equal('size sort starts with the largest file', sizes[0], 3600);
+    check(
+      'size sort descending',
+      sizes.every((size, index) => index === 0 || size < 0 || sizes[index - 1] < 0 || sizes[index - 1] >= size),
+      sizes,
+    );
+
+    await click($('[data-sort="size"]'));
+    sizes = cards().map((card) => Number(card.getAttribute('data-size')));
+    check(
+      'size sort ascending',
+      sizes.every((size, index) => index === 0 || size < 0 || sizes[index - 1] < 0 || sizes[index - 1] <= size),
+      sizes,
+    );
+    equal('unknown sizes stay last', sizes[sizes.length - 1], -1);
+
+    await click($('[data-sort="type"]'));
+    const exts = cards().map((card) => card.getAttribute('data-ext'));
+    equal('type sort starts with png', exts[0], 'png');
+    equal('type sort ends with svg', exts[exts.length - 1], 'svg');
+
+    await click($('[data-sort="url"]'));
+    const urls = cards().map((card) => card.getAttribute('data-url'));
+    check('URL sort starts with bg.svg', urls[0].endsWith('/assets/bg.svg'), urls[0]);
+    check('URL sort ends with red.svg', urls[urls.length - 1].endsWith('/assets/red.svg'), urls[urls.length - 1]);
+  } catch (error) {
+    check('sorting block', false, String(error));
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* 8. Manual and per-extension selection                               */
+  /* ------------------------------------------------------------------ */
+  try {
+    await click(cards()[0]);
+    equal('manual uncheck decreases the selection', stat('selected'), 8);
+    equal('tab total is unaffected by selection', stat('total'), 9);
+
+    let svgChip = chipNumbers('svg');
+    equal('svg chip selected count after uncheck', svgChip && svgChip.selected, 7);
+    includes('svg chip shows selected/count', svgChip && svgChip.text, '7/8');
+
+    await click(chip('png'));
+    equal('unchecking the png chip deselects that extension', stat('selected'), 7);
+    equal('png chip is unchecked', chipNumbers('png') && chipNumbers('png').selected, 0);
+
+    await click(chip('png'));
+    equal('checking the png chip reselects it', stat('selected'), 8);
+
+    await click(chip('svg'));
+    equal('checking the svg chip selects all svg files', stat('selected'), 9);
+    svgChip = chipNumbers('svg');
+    check('svg chip is now checked', Boolean(svgChip && svgChip.checked));
+
+    includes('footer shows selected and total', text('.rh-footer-selected'), '9 / 9 已选');
+  } catch (error) {
+    check('selection block', false, String(error));
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* 9. Copy formats                                                     */
+  /* ------------------------------------------------------------------ */
+  try {
+    window.GM_setClipboard = function (data) {
+      window.__copied = data;
+    };
+    await click($('[data-copy]'));
+    await sleep(180);
+    const copied = String(window.__copied || '');
+    const lines = copied.split('\n').filter(Boolean);
+    equal('copy outputs every selected link', lines.length, 9);
+    check('copy includes a sniffed image URL', copied.includes('/assets/blue.svg'));
+    check('copy outputs absolute URLs', lines.every((line) => line.startsWith('http')));
+    includes('copy toast reports the count', text('.rh-toast'), '9');
+
+    setSelect($('[data-copy-format]'), 'markdown');
+    await sleep(120);
+    await click($('[data-copy]'));
+    await sleep(180);
+    const markdown = String(window.__copied || '');
+    check('markdown copy uses image syntax', markdown.startsWith('!['), markdown.slice(0, 80));
+    includes('markdown copy has links', markdown, '](');
+
+    setSelect($('[data-copy-format]'), 'text');
+    await sleep(100);
+  } catch (error) {
+    check('copy block', false, String(error));
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* 10. Video extension chips                                           */
+  /* ------------------------------------------------------------------ */
+  try {
+    await click($('[data-tab="video"]'));
+    await waitUntil(() => stat('total') === 2, 'video tab', 3000);
+    equal('video list rows', rows().length, 2);
+    equal('mp4 chip count', chipNumbers('mp4') && chipNumbers('mp4').count, 1);
+    equal('webm chip count', chipNumbers('webm') && chipNumbers('webm').count, 1);
+
+    await click(chip('mp4'));
+    equal('mp4 chip deselects its row', stat('selected'), 1);
+    await click(chip('mp4'));
+    equal('mp4 chip reselects its row', stat('selected'), 2);
+  } catch (error) {
+    check('video extension block', false, String(error));
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* 11. Audio tab and links table                                       */
+  /* ------------------------------------------------------------------ */
+  try {
+    await click($('[data-tab="audio"]'));
+    await waitUntil(() => stat('total') === 2, 'audio tab', 3000);
+    equal('audio rows', rows().length, 2);
+    equal('mp3 chip count', chipNumbers('mp3') && chipNumbers('mp3').count, 1);
+    equal('ogg chip count', chipNumbers('ogg') && chipNumbers('ogg').count, 1);
+
+    await click($('[data-sort="type"]'));
+    const audioExts = rows().map((row) => row.getAttribute('data-ext'));
+    equal('audio type sort first', audioExts[0], 'mp3');
+    equal('audio type sort last', audioExts[audioExts.length - 1], 'ogg');
+  } catch (error) {
+    check('audio block', false, String(error));
+  }
+
+  try {
+    await click($('[data-tab="link"]'));
+    await waitUntil(() => stat('total') === 4, 'link tab', 3000);
+    equal('link rows', rows().length, 4);
+    equal('links do not show extension chips', $$('.rh-chips').length, 0);
+
+    const firstRowCheckbox = rows()[0].querySelector('input[type="checkbox"]');
+    await click(firstRowCheckbox);
+    equal('link row checkbox updates selection', stat('selected'), 3);
+    await click(firstRowCheckbox);
+    equal('link row checkbox can be restored', stat('selected'), 4);
+
+    await click($('[data-sort="type"]'));
+    const linkExts = rows().map((row) => row.getAttribute('data-ext'));
+    equal('unknown link type sorts last', linkExts[linkExts.length - 1], '');
+    check('known link types sort first', Boolean(linkExts[0]), linkExts);
+
+    await click($('[data-sort="size"]'));
+    equal('links can be sorted by size', rows().length, 4);
+  } catch (error) {
+    check('links block', false, String(error));
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* 12. Reset                                                           */
+  /* ------------------------------------------------------------------ */
+  try {
+    await click($('[data-tab="image"]'));
+    const input = $('[data-filter-input]');
+    setInput(input, 'blue');
+    await click($('[data-mode="regex"]'));
+    await setRange('文件大小', 1000);
+    const hideUnknownLabel = $$('.rh-check-label').find((label) =>
+      (label.textContent || '').includes('隐藏未知'),
+    );
+    if (!hideUnknownLabel.querySelector('input').checked) {
+      await click(hideUnknownLabel.querySelector('input'));
+    }
+    await click(cards()[0]);
+
+    await click($('[data-reset]'));
+    await sleep(200);
+
+    equal('reset clears the URL filter', $('[data-filter-input]').value, '');
+    check(
+      'reset restores contains mode',
+      $('[data-mode="contains"]').classList.contains('active'),
+    );
+    equal('reset restores the size slider', rangeByLabel('文件大小').value, '0');
+    check(
+      'reset unchecks hide-unknown',
+      !$$('.rh-check-label')
+        .find((label) => (label.textContent || '').includes('隐藏未知'))
+        .querySelector('input').checked,
+    );
+    equal('reset reselects everything', stat('selected'), 9);
+    equal('reset clears filters', stat('filtered'), 9);
+    equal('reset returns to the image tab', $('[data-tab="image"]').getAttribute('aria-selected'), 'true');
+    equal('reset restores the preview size', $('.rh-grid').style.getPropertyValue('--rh-thumb'), '160px');
+    includes('reset toast is shown', text('.rh-toast'), '重置');
+    equal('reset restores the text copy format', $('[data-copy-format]').value, 'text');
+    includes('reset restores URL sorting', text('[data-sort="url"]'), '↑');
+
+    await click(buttonByText('清空勾选'));
+    equal('clear-selection button deselects everything', stat('selected'), 0);
+    check('copy is disabled when nothing is selected', $('[data-copy]').disabled);
+    await click(buttonByText('全选'));
+    equal('select-all button reselects everything', stat('selected'), 9);
+  } catch (error) {
+    check('reset block', false, String(error));
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* 13. Keyboard shortcuts and dynamic resources                        */
+  /* ------------------------------------------------------------------ */
+  try {
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await sleep(120);
+    check('Escape closes the panel', !shadowRoot().querySelector('.rh-panel'));
+    check('robot button returns after closing', Boolean($('[data-fab]')));
+
+    window.ResourceHelper.open();
+    await waitUntil(() => shadowRoot().querySelector('.rh-panel'), 'panel reopen', 3000);
+    check('public API can reopen the panel', Boolean($('.rh-panel')));
+
+    const dynamic = document.createElement('img');
+    dynamic.src = '/assets/dynamic.svg?cache=' + Date.now();
+    dynamic.alt = 'dynamic';
+    document.body.appendChild(dynamic);
+    await waitUntil(() => tabCount('image') === 10, 'dynamic image detection', 8000);
+    equal('dynamic image is sniffed', tabCount('image'), 10);
+    equal('dynamic image updates the svg chip', chipNumbers('svg') && chipNumbers('svg').count, 9);
+  } catch (error) {
+    check('keyboard and dynamic block', false, String(error));
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* 14. Runtime errors                                                  */
+  /* ------------------------------------------------------------------ */
+  try {
+    await sleep(200);
+    check('no uncaught page errors', (window.__rhErrors || []).length === 0, window.__rhErrors);
+    check('no console errors', results.consoleErrors.length === 0, results.consoleErrors);
+  } catch (error) {
+    check('errors block', false, String(error));
+  }
+
+  await report();
+})();

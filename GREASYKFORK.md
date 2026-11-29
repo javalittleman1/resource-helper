@@ -1,0 +1,68 @@
+# 资源助手 Resource Helper
+
+一个开箱即用的网页资源嗅探工具：点击右下角的小机器人，把当前页面里的**图片、视频、音频、链接**统统找出来，过滤、勾选、排序，然后一键复制。
+
+![资源助手界面](https://raw.githubusercontent.com/javalittleman1/resource-helper/main/docs/screenshot.png)
+
+## 它解决什么问题
+
+做素材收集、竞品分析、网页存档或下载整理时，常常需要在源码、Network 面板和页面之间来回翻找。资源助手把这一步变成一次点击：所有资源按类型归类，支持正则过滤、按扩展名和文件大小筛选，复制结果可以直接粘贴到表格、Markdown 或下载器里。
+
+## 主要功能
+
+- **卡通机器人按钮**：悬浮在网页右下角，点击弹出面板；`Alt+Shift+R` 呼出，`Esc` 关闭。
+- **自动嗅探**：扫描 `<img>`、`srcset`、CSS 背景图、Open Graph 图片、`<video>` / `<audio>` / `<source>`、页面链接，以及浏览器 Resource Timing 中真实加载过的媒体；页面动态新增的图片也会被继续发现。
+- **URL 过滤**：支持「包含」和「正则」两种方式，可切换区分大小写。正则写错会有红色提示，列表不会崩。
+- **扩展名看板**：图片 / 视频 / 音频按扩展名分组，每个标签显示筛选后的数量；点击标签即可整类全选或取消，勾选部分时显示如 `3/6`。
+- **大小过滤**：拖动滑块按最小文件大小过滤，未知大小的资源可以选择隐藏；「补全大小」会用 HEAD / Range 请求探测缺失的体积。
+- **图片缩放预览**：小 / 中 / 大三档滑块，实时调整缩略图尺寸（80–320px）。
+- **排序**：所有列表都能按 URL、类型（扩展名）或文件大小升序 / 降序排列。
+- **数量统计**：始终显示「已选 / 当前筛选 / 总数」三个数字，过滤和手动勾选都会实时反映。
+- **复制与重置**：右下角一键复制（纯链接 / Markdown / HTML / JSON），或重置全部过滤、勾选、排序和预览设置。
+- **样式隔离**：使用 Shadow DOM，不会污染或破坏任何网站自身的样式。
+
+## 使用方法
+
+1. 打开任意网页，点击右下角机器人（或按 `Alt+Shift+R`）。
+2. 用顶部标签切换图片 / 视频 / 音频 / 链接。
+3. 在搜索框输入 URL 片段；需要复杂匹配时点击「正则」。
+4. 点击扩展名标签整类勾选；拖动滑块过滤大小或调整图片预览。
+5. 点「URL / 类型 / 大小」表头排序，点右下角「复制 N 条」复制链接。
+6. 点「重置」回到初始状态。
+
+### 正则示例
+
+| 目标 | 正则 |
+| --- | --- |
+| 所有 PNG/JPG | `\.(png|jpe?g)(\?|$)` |
+| 排除缩略图 | `^(?!.*(thumb|small)).*$` |
+| 只保留 CDN | `^https://cdn\.` |
+| 查询参数中的格式 | `[?&](format|fm)=webp` |
+
+> 复制内容 = 当前分类中「符合过滤条件且已勾选」的资源，顺序与当前排序一致。
+
+## 权限说明
+
+- `GM_setClipboard`：写入剪贴板。
+- `GM_xmlhttpRequest` / `@connect *`：仅在点击「补全大小」时探测资源体积，不会向第三方服务器发送数据。
+- `GM_getValue` / `GM_setValue`：记住预览尺寸、排序方式和复制格式。
+- `GM_registerMenuCommand`：在 Tampermonkey 菜单中增加「打开资源助手」。
+
+## 已知限制
+
+- 不处理 `data:` 和 `blob:` 资源。
+- 懒加载图片需要滚动到可视区域后才会出现，可点右上角 `⟳` 重新扫描。
+- 单类资源最多保留 5000 条，单次「补全大小」最多处理 400 条。
+- 跨域资源若没有 Resource Timing 信息且服务器拒绝 HEAD，大小会显示为「未知」。
+
+## 链接
+
+- 源码与问题反馈：<https://github.com/javalittleman1/resource-helper>
+- 最新版本：<https://github.com/javalittleman1/resource-helper/releases>
+- 许可证：MIT
+
+## English
+
+**Resource Helper** sniffs images, videos, audio and links on any web page. Open the panel with the floating robot button, filter URLs by substring or regex, filter by size, toggle whole extensions, sort by URL / type / size, scale image previews, and copy the selected links as plain text, Markdown, HTML or JSON. All processing happens locally in your browser.
+
+Source and releases: <https://github.com/javalittleman1/resource-helper>
