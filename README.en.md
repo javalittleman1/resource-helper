@@ -4,6 +4,7 @@
 
 [![CI](https://github.com/javalittleman1/resource-helper/actions/workflows/ci.yml/badge.svg)](https://github.com/javalittleman1/resource-helper/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/javalittleman1/resource-helper)](https://github.com/javalittleman1/resource-helper/releases)
+[![Greasy Fork](https://img.shields.io/badge/Greasy%20Fork-install-1f8a70)](https://greasyfork.org/scripts/608091)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 > A Tampermonkey userscript that sniffs images, videos, audio files and links on any web page. Click the cartoon robot in the bottom-right corner to open a Shadow-DOM panel, filter and select resources, then copy them in one click.
@@ -24,6 +25,10 @@
 - **Safe integration** — the panel lives in a Shadow DOM, so host page styles never leak in or out. Rendering is paginated at 120 items per page, with a 5000-item cap per type.
 
 ## Installation
+
+### Greasy Fork
+
+Open [Resource Helper on Greasy Fork](https://greasyfork.org/scripts/608091) and click "Install this script".
 
 ### GitHub Release
 
@@ -56,12 +61,10 @@ pnpm build
 
 ### Regex examples
 
-| Goal | Pattern |
-| --- | --- |
-| PNG/JPG only | `\.(png|jpe?g)(\?|$)` |
-| Skip thumbnails | `^(?!.*(thumb|small)).*$` |
-| CDN only | `^https://cdn\.` |
-| Format supplied as a query parameter | `[?&](format|fm)=webp` |
+- PNG/JPG only: `\.(png|jpe?g)(\?|$)`
+- Skip thumbnails: `^(?!.*(thumb|small)).*$`
+- CDN only: `^https://cdn\.`
+- Format supplied as a query parameter: `[?&](format|fm)=webp`
 
 ### About size completion
 

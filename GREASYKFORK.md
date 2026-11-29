@@ -32,12 +32,10 @@
 
 ### 正则示例
 
-| 目标 | 正则 |
-| --- | --- |
-| 所有 PNG/JPG | `\.(png|jpe?g)(\?|$)` |
-| 排除缩略图 | `^(?!.*(thumb|small)).*$` |
-| 只保留 CDN | `^https://cdn\.` |
-| 查询参数中的格式 | `[?&](format|fm)=webp` |
+- 所有 PNG/JPG：`\.(png|jpe?g)(\?|$)`
+- 排除缩略图：`^(?!.*(thumb|small)).*$`
+- 只保留 CDN：`^https://cdn\.`
+- 以查询参数形式给出的格式：`[?&](format|fm)=webp`
 
 > 复制内容 = 当前分类中「符合过滤条件且已勾选」的资源，顺序与当前排序一致。
 
@@ -57,8 +55,10 @@
 
 ## 链接
 
+- Greasy Fork 安装页：<https://greasyfork.org/scripts/608091>
 - 源码与问题反馈：<https://github.com/javalittleman1/resource-helper>
 - 最新版本：<https://github.com/javalittleman1/resource-helper/releases>
+- English README：<https://github.com/javalittleman1/resource-helper/blob/main/README.en.md>
 - 许可证：MIT
 
 ## English

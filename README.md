@@ -4,6 +4,7 @@
 
 [![CI](https://github.com/javalittleman1/resource-helper/actions/workflows/ci.yml/badge.svg)](https://github.com/javalittleman1/resource-helper/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/javalittleman1/resource-helper)](https://github.com/javalittleman1/resource-helper/releases)
+[![Greasy Fork](https://img.shields.io/badge/Greasy%20Fork-安装-1f8a70)](https://greasyfork.org/scripts/608091)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 > 一个 Tampermonkey 用户脚本：点击页面右下角的卡通机器人，嗅探当前网页里的图片、视频、音频和链接，然后过滤、勾选、排序并一键复制。
@@ -34,7 +35,7 @@
 
 ### 方式二：Greasy Fork
 
-在 [Greasy Fork](https://greasyfork.org/) 搜索「资源助手 Resource Helper」并安装。脚本介绍使用 Markdown 编写，内容见 [GREASYKFORK.md](GREASYKFORK.md)。
+打开 [资源助手 Resource Helper](https://greasyfork.org/scripts/608091)，点击「安装此脚本」。脚本介绍使用 Markdown 编写，内容见 [GREASYKFORK.md](GREASYKFORK.md)。
 
 ### 方式三：本地构建
 
@@ -61,12 +62,10 @@ pnpm build
 
 ### 正则示例
 
-| 目标 | 正则 |
-| --- | --- |
-| 所有 PNG/JPG | `\.(png|jpe?g)(\?|$)` |
-| 排除缩略图 | `^(?!.*(thumb|small)).*$` |
-| 只保留 CDN | `^https://cdn\.` |
-| 以查询参数形式给出的格式 | `[?&](format|fm)=webp` |
+- 所有 PNG/JPG：`\.(png|jpe?g)(\?|$)`
+- 排除缩略图：`^(?!.*(thumb|small)).*$`
+- 只保留 CDN：`^https://cdn\.`
+- 以查询参数形式给出的格式：`[?&](format|fm)=webp`
 
 ### 关于「补全大小」
 
