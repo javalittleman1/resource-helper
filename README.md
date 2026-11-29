@@ -140,14 +140,18 @@ scripts/                  # 版本检查、Greasyfork 发布、截图
 3. `.github/workflows/release.yml` 会构建、跑测试，并把 `resource-helper.user.js` 上传到 GitHub Release。
 4. `.github/workflows/ci.yml` 在每次 push / PR 时运行单元测试和无头浏览器测试。
 
-#### Greasy Fork 自动发布（可选）
+#### Greasy Fork 自动发布
 
-仓库内置 `scripts/publish-greasyfork.mjs` 和 `.github/workflows/greasyfork.yml`：
+已发布脚本：<https://greasyfork.org/scripts/608091>
+
+目前使用 Greasy Fork 内置的「脚本同步」功能：代码同步自 GitHub Release 的 `latest` 安装包，Markdown 介绍同步自本仓库的 [GREASYKFORK.md](GREASYKFORK.md)。推送新 tag 后，可在 Greasy Fork 脚本的「管理」页点击「更新设置并立即同步」立即生效，或等待自动检查。
+
+仓库同时内置 `scripts/publish-greasyfork.mjs` 和 `.github/workflows/greasyfork.yml`，作为需要立即上传时的备用方案：
 
 1. 登录 Greasy Fork，在浏览器开发者工具的任意请求头中复制完整 `Cookie`。
 2. 在 GitHub 仓库 Secrets 中新增：
    - `GREASYFORK_COOKIE`（必填）
-   - `GREASYFORK_SCRIPT_ID`（首次发布后填写；不填会创建新脚本）
+   - `GREASYFORK_SCRIPT_ID`（本脚本为 `608091`）
 3. 发布 Release 后，工作流会调用 Greasyfork 的表单接口上传新版本，并用 [GREASYKFORK.md](GREASYKFORK.md) 更新 Markdown 介绍。
 
 > Cookie 等同于账号登录凭证，请只保存在仓库 Secrets 中，不要提交到代码或日志。若未配置 Secret，工作流会打印提示并跳过上传。

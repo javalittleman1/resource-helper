@@ -138,12 +138,16 @@ scripts/                    # version check, Greasy Fork publisher, screenshot
 3. `.github/workflows/release.yml` builds and tests the script, then uploads `resource-helper.user.js` to the GitHub Release.
 4. `.github/workflows/ci.yml` runs unit and browser tests on every push and pull request.
 
-#### Greasy Fork automation (optional)
+#### Greasy Fork automation
 
-`.github/workflows/greasyfork.yml` and `scripts/publish-greasyfork.mjs` can upload a new version and refresh the Markdown description:
+Published script: <https://greasyfork.org/scripts/608091>
+
+The listing uses Greasy Fork's built-in sync: the code comes from the latest GitHub Release asset, and the Markdown description comes from [GREASYKFORK.md](GREASYKFORK.md). After pushing a new tag, click "Update settings and sync now" on the Greasy Fork admin page for the script, or wait for the automatic check.
+
+`.github/workflows/greasyfork.yml` and `scripts/publish-greasyfork.mjs` remain available as an immediate-upload fallback:
 
 1. Copy the `Cookie` request header from a signed-in Greasy Fork session.
-2. Add `GREASYFORK_COOKIE` and, after the first publish, `GREASYFORK_SCRIPT_ID` as repository secrets.
+2. Add `GREASYFORK_COOKIE` and `GREASYFORK_SCRIPT_ID` (this script uses `608091`) as repository secrets.
 3. Trigger the workflow manually, or let the release workflow publish after creating the release.
 
 The cookie is a login credential — keep it only in repository secrets and never commit it.
