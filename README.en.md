@@ -14,6 +14,7 @@
 ## Features
 
 - **Cartoon robot button** — a floating robot in the bottom-right corner opens the panel. Use `Alt+Shift+R` to toggle it, `Esc` to close, or the Tampermonkey menu command.
+- **Draggable position** — drag the robot anywhere in the viewport; the position is saved automatically, clamped when the window is resized, and restored to the bottom-right corner by **Reset**.
 - **Four resource types** — images, videos, audio and links are discovered from the DOM, `srcset`, CSS `url(...)`, Open Graph images, `<video>` / `<audio>` / `<source>` elements, browser Resource Timing entries, and dynamically added nodes via `MutationObserver`.
 - **URL filtering** — substring or regular expression matching, with a case-sensitive toggle and a readable error when the regex is invalid.
 - **Extension board** — image, video and audio resources are grouped by extension. Each chip shows the filtered count; clicking it selects or deselects every resource of that extension. Partial selection is shown as `3/6`.

@@ -42,6 +42,21 @@ interface StoredSettings {
   thumbSize?: number;
   copyFormat?: CopyFormat;
   sorts?: Partial<Record<ResourceKind, SortState>>;
+  fabPosition?: { x: number; y: number } | null;
+}
+
+function normalizeFabPosition(value: unknown): { x: number; y: number } | null {
+  if (!value || typeof value !== 'object') return null;
+  const position = value as Partial<{ x: number; y: number }>;
+  if (
+    typeof position.x !== 'number' ||
+    !Number.isFinite(position.x) ||
+    typeof position.y !== 'number' ||
+    !Number.isFinite(position.y)
+  ) {
+    return null;
+  }
+  return { x: Math.round(position.x), y: Math.round(position.y) };
 }
 
 function loadSettings(): StoredSettings {
@@ -88,6 +103,9 @@ const copyFormat = ref<CopyFormat>(
     ? saved.copyFormat
     : 'text',
 );
+const fabPosition = ref<{ x: number; y: number } | null>(
+  normalizeFabPosition(saved.fabPosition),
+);
 
 const isOpen = ref(false);
 const truncated = ref(false);
@@ -113,11 +131,16 @@ function persistSettings(): void {
     thumbSize: thumbSize.value,
     copyFormat: copyFormat.value,
     sorts: { ...sorts },
+    fabPosition: fabPosition.value,
   };
   saveStored('settings', payload);
 }
 
-watch([thumbSize, copyFormat], persistSettings);
+watch([thumbSize, copyFormat, fabPosition], persistSettings);
+
+function setFabPosition(position: { x: number; y: number } | null): void {
+  fabPosition.value = normalizeFabPosition(position);
+}
 
 function mergeResources(resources: RawResource[]): void {
   let hitLimit = false;
@@ -329,6 +352,7 @@ function reset(): void {
 
   for (const kind of KINDS) sorts[kind] = { ...DEFAULT_SORTS[kind] };
   thumbSize.value = DEFAULT_THUMB_SIZE;
+  fabPosition.value = null;
 
   cancelSizeFetch();
   sizeProgress.running = false;
@@ -406,6 +430,7 @@ export function useResourceStore() {
     sorts,
     thumbSize,
     copyFormat,
+    fabPosition,
     isOpen,
     toast,
     sizeProgress,
@@ -428,6 +453,7 @@ export function useResourceStore() {
     setSort,
     setThumbSize,
     setCopyFormat,
+    setFabPosition,
     toggleItem,
     toggleExtension,
     selectFiltered,

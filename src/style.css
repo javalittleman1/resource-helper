@@ -105,6 +105,10 @@
   box-shadow:
     0 14px 34px rgba(37, 99, 235, 0.45),
     inset 0 1px 0 rgba(255, 255, 255, 0.5);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-drag: none;
   transition:
     transform 0.18s ease,
     box-shadow 0.18s ease;
@@ -119,6 +123,17 @@
 
 .rh-fab:active {
   transform: scale(0.95);
+}
+
+.rh-fab-dragging,
+.rh-fab-dragging:hover,
+.rh-fab-dragging:active {
+  cursor: grabbing;
+  transform: none;
+  transition: none;
+  box-shadow:
+    0 22px 46px rgba(37, 99, 235, 0.5),
+    inset 0 1px 0 rgba(255, 255, 255, 0.55);
 }
 
 .rh-fab .rh-robot {

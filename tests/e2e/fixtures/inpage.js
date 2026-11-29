@@ -550,7 +550,91 @@
   }
 
   /* ------------------------------------------------------------------ */
-  /* 14. Runtime errors                                                  */
+  /* 14. Draggable robot button                                          */
+  /* ------------------------------------------------------------------ */
+  try {
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await sleep(150);
+    const fab = $('[data-fab]');
+    const before = fab.getBoundingClientRect();
+    const startX = before.left + before.width / 2;
+    const startY = before.top + before.height / 2;
+    const pointer = (type, x, y, buttons) =>
+      new PointerEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        composed: true,
+        pointerId: 1,
+        pointerType: 'mouse',
+        isPrimary: true,
+        button: 0,
+        buttons,
+        clientX: x,
+        clientY: y,
+      });
+
+    fab.dispatchEvent(pointer('pointerdown', startX, startY, 1));
+    fab.dispatchEvent(pointer('pointermove', startX - 120, startY - 80, 1));
+    await sleep(80);
+    const during = fab.getBoundingClientRect();
+    check(
+      'robot follows the pointer while dragging',
+      Math.abs(during.left - (before.left - 120)) < 2,
+      { before: before.left, during: during.left },
+    );
+    check('dragging class is applied', fab.classList.contains('rh-fab-dragging'));
+
+    fab.dispatchEvent(pointer('pointerup', startX - 120, startY - 80, 0));
+    await sleep(120);
+    const after = fab.getBoundingClientRect();
+    check(
+      'robot stays at the drop position',
+      Math.abs(after.left - (before.left - 120)) < 2 &&
+        Math.abs(after.top - (before.top - 80)) < 2,
+      { before: { left: before.left, top: before.top }, after: { left: after.left, top: after.top } },
+    );
+    check('dragging does not open the panel', !shadowRoot().querySelector('.rh-panel'));
+    check('robot style uses left/top', fab.style.left !== '' && fab.style.right === 'auto', {
+      left: fab.style.left,
+      right: fab.style.right,
+    });
+
+    const stored = JSON.parse(localStorage.getItem('resource-helper:settings') || '{}');
+    check(
+      'robot position is persisted',
+      Math.abs(stored.fabPosition?.x - after.left) < 2 &&
+        Math.abs(stored.fabPosition?.y - after.top) < 2,
+      stored.fabPosition,
+    );
+
+    await sleep(80);
+    fab.click();
+    await waitUntil(() => shadowRoot().querySelector('.rh-panel'), 'panel opens after dragging', 3000);
+    check('click after dragging opens the panel', Boolean($('.rh-panel')));
+
+    await click($('[data-reset]'));
+    await sleep(200);
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await sleep(150);
+    const resetFab = $('[data-fab]');
+    const resetRect = resetFab.getBoundingClientRect();
+    check(
+      'reset restores the default robot position',
+      resetFab.style.left === '' &&
+        Math.abs(window.innerWidth - resetRect.right - 24) <= 2 &&
+        Math.abs(window.innerHeight - resetRect.bottom - 24) <= 2,
+      {
+        left: resetFab.style.left,
+        rightGap: window.innerWidth - resetRect.right,
+        bottomGap: window.innerHeight - resetRect.bottom,
+      },
+    );
+  } catch (error) {
+    check('dragging block', false, String(error));
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* 15. Runtime errors                                                  */
   /* ------------------------------------------------------------------ */
   try {
     await sleep(200);

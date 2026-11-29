@@ -5,6 +5,7 @@ import RangeSlider from './components/RangeSlider.vue';
 import ResourceList from './components/ResourceList.vue';
 import RobotIcon from './components/RobotIcon.vue';
 import { copyText } from './core/clipboard.ts';
+import { clampFabPosition } from './core/fab.ts';
 import { formatBytes, formatNumber } from './core/format.ts';
 import type { CopyFormat, ResourceItem, ResourceKind, SortKey } from './core/types.ts';
 import { useResourceStore } from './store/useResourceStore.ts';
@@ -16,6 +17,7 @@ const {
   sorts,
   thumbSize,
   copyFormat,
+  fabPosition,
   isOpen,
   toast,
   sizeProgress,
@@ -57,6 +59,145 @@ const canFetchSizes = computed(() => store.sizeFetcherAvailable());
 const fabBadge = computed(() =>
   totalCount.value > 99 ? '99+' : String(formatNumber(totalCount.value)),
 );
+
+/* ---------- draggable floating robot ---------- */
+
+const FAB_SIZE_FALLBACK = 64;
+const DRAG_THRESHOLD = 4;
+
+const fabRef = ref<HTMLButtonElement | null>(null);
+const dragging = ref(false);
+const dragPosition = ref<{ x: number; y: number } | null>(null);
+
+let dragState: {
+  pointerId: number;
+  startX: number;
+  startY: number;
+  originLeft: number;
+  originTop: number;
+  moved: boolean;
+} | null = null;
+let suppressClick = false;
+let suppressTimer: ReturnType<typeof setTimeout> | null = null;
+
+const effectiveFabPosition = computed(() => dragPosition.value ?? fabPosition.value);
+
+const fabStyle = computed<Record<string, string>>((): Record<string, string> => {
+  const position = effectiveFabPosition.value;
+  if (!position) return {};
+  return {
+    left: `${position.x}px`,
+    top: `${position.y}px`,
+    right: 'auto',
+    bottom: 'auto',
+  };
+});
+
+function clampFab(x: number, y: number): { x: number; y: number } {
+  return clampFabPosition(
+    x,
+    y,
+    window.innerWidth,
+    window.innerHeight,
+    fabRef.value?.offsetWidth || FAB_SIZE_FALLBACK,
+  );
+}
+
+function clampStoredFabPosition(): void {
+  if (dragState || dragPosition.value) return;
+  const position = fabPosition.value;
+  if (!position) return;
+  const next = clampFab(position.x, position.y);
+  if (next.x !== position.x || next.y !== position.y) store.setFabPosition(next);
+}
+
+function onFabPointerDown(event: PointerEvent): void {
+  if (event.pointerType === 'mouse' && event.button !== 0) return;
+  const fab = fabRef.value;
+  if (!fab) return;
+
+  const rect = fab.getBoundingClientRect();
+  dragState = {
+    pointerId: event.pointerId,
+    startX: event.clientX,
+    startY: event.clientY,
+    originLeft: rect.left,
+    originTop: rect.top,
+    moved: false,
+  };
+
+  try {
+    fab.setPointerCapture(event.pointerId);
+  } catch {
+    /* synthetic events have no active pointer to capture */
+  }
+}
+
+function onFabPointerMove(event: PointerEvent): void {
+  if (!dragState || event.pointerId !== dragState.pointerId) return;
+
+  const dx = event.clientX - dragState.startX;
+  const dy = event.clientY - dragState.startY;
+  if (!dragState.moved && Math.hypot(dx, dy) < DRAG_THRESHOLD) return;
+
+  dragState.moved = true;
+  dragging.value = true;
+  event.preventDefault();
+  dragPosition.value = clampFab(dragState.originLeft + dx, dragState.originTop + dy);
+}
+
+function onFabPointerUp(event: PointerEvent): void {
+  if (!dragState || event.pointerId !== dragState.pointerId) return;
+
+  const moved = dragState.moved;
+  dragState = null;
+  dragging.value = false;
+
+  try {
+    fabRef.value?.releasePointerCapture(event.pointerId);
+  } catch {
+    /* already released */
+  }
+
+  if (!moved) return;
+
+  if (dragPosition.value) store.setFabPosition(dragPosition.value);
+  dragPosition.value = null;
+
+  // A real click fires right after pointerup; swallow only that click.
+  suppressClick = true;
+  if (suppressTimer !== null) clearTimeout(suppressTimer);
+  suppressTimer = setTimeout(() => {
+    suppressClick = false;
+    suppressTimer = null;
+  }, 0);
+}
+
+function onFabPointerCancel(): void {
+  if (!dragState) return;
+  dragState = null;
+  dragging.value = false;
+  dragPosition.value = null;
+}
+
+function onFabClick(): void {
+  if (suppressClick) {
+    suppressClick = false;
+    if (suppressTimer !== null) {
+      clearTimeout(suppressTimer);
+      suppressTimer = null;
+    }
+    return;
+  }
+  store.openPanel();
+}
+
+function onWindowResize(): void {
+  clampStoredFabPosition();
+  if (dragPosition.value) {
+    dragPosition.value = clampFab(dragPosition.value.x, dragPosition.value.y);
+  }
+}
 
 function setActiveKind(kind: ResourceKind): void {
   store.setActiveKind(kind);
@@ -100,10 +241,17 @@ onMounted(() => {
   store.startSniffing();
   store.ensureActiveTab();
   window.addEventListener('keydown', onKeydown, true);
+  window.addEventListener('resize', onWindowResize);
+  void nextTick(clampStoredFabPosition);
 });
 
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKeydown, true);
+  window.removeEventListener('resize', onWindowResize);
+  if (suppressTimer !== null) {
+    clearTimeout(suppressTimer);
+    suppressTimer = null;
+  }
 });
 </script>
 
@@ -325,12 +473,20 @@ onBeforeUnmount(() => {
 
     <button
       v-if="!isOpen"
+      ref="fabRef"
       type="button"
       class="rh-fab"
+      :class="{ 'rh-fab-dragging': dragging }"
+      :style="fabStyle"
       data-fab
-      title="打开资源助手（Alt+Shift+R）"
-      aria-label="打开资源助手"
-      @click="store.openPanel()"
+      title="拖动可移动位置，点击打开资源助手（Alt+Shift+R）"
+      aria-label="打开资源助手（可拖动）"
+      @pointerdown="onFabPointerDown"
+      @pointermove="onFabPointerMove"
+      @pointerup="onFabPointerUp"
+      @pointercancel="onFabPointerCancel"
+      @lostpointercapture="onFabPointerCancel"
+      @click="onFabClick"
     >
       <RobotIcon :size="40" />
       <span v-if="totalCount > 0" class="rh-fab-badge" data-fab-badge>
