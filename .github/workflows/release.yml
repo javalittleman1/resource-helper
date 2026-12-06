@@ -39,6 +39,9 @@ jobs:
       - name: Build userscript
         run: pnpm build
 
+      - name: Check update metadata
+        run: pnpm check:metadata
+
       - name: End-to-end tests (headless Chrome)
         run: pnpm test:e2e
         env:

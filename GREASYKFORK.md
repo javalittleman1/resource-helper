@@ -66,6 +66,8 @@
 - 源码与问题反馈：<https://github.com/javalittleman1/resource-helper>
 - 最新版本：<https://github.com/javalittleman1/resource-helper/releases>
 - English README：<https://github.com/javalittleman1/resource-helper/blob/main/README.en.md>
+
+> 从 Greasy Fork 安装后，脚本元数据包含固定的更新地址，Tampermonkey 可在「检查更新」中升级。若此前从 GitHub 带版本号的 Release 链接安装，需要从 Greasy Fork 或 `releases/latest/download/resource-helper.user.js` 重装一次才能接收后续更新。
 - 许可证：MIT
 
 ## English

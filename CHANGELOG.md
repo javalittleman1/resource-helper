@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.1 — 2026-12-06
+
+### 修复
+
+- 用户脚本元数据新增 `@updateURL` 和 `@downloadURL`，固定指向 Greasy Fork 的稳定更新地址，避免 GitHub Release 安装后无法收到新版本。
+- README 增加 Tampermonkey 更新说明：从 GitHub 具体版本 Release 链接安装的旧版本没有更新地址，需要从 Greasy Fork 或 `releases/latest/download` 稳定链接重装一次。
+- GitHub Release 安装说明改用稳定链接 `releases/latest/download/resource-helper.user.js`。
+
 ## 1.3.0 — 2026-12-06
 
 ### 改进

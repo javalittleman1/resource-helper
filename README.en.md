@@ -31,15 +31,17 @@
 
 ## Installation
 
-### Greasy Fork
+### Greasy Fork (recommended, supports auto-update)
 
 Open [Resource Helper on Greasy Fork](https://greasyfork.org/scripts/608091) and click "Install this script".
 
-### GitHub Release
+### GitHub Release stable link
 
 1. Install [Tampermonkey](https://www.tampermonkey.net/) or Violentmonkey.
-2. Open the [latest release](https://github.com/javalittleman1/resource-helper/releases/latest).
-3. Download `resource-helper.user.js` and open it with the userscript manager.
+2. Open the stable install link: [`releases/latest/download/resource-helper.user.js`](https://github.com/javalittleman1/resource-helper/releases/latest/download/resource-helper.user.js).
+3. Confirm the installation in Tampermonkey.
+
+> Do not install from a versioned URL such as `releases/download/v1.x.x/...`. That URL always serves that old version, so Tampermonkey will keep checking the old version and never upgrade.
 
 ### Build from source
 
@@ -48,6 +50,14 @@ pnpm install
 pnpm build
 # dist/resource-helper.user.js
 ```
+
+> A local-file install does not auto-update; drag the new build in again.
+
+### Updating
+
+The script metadata includes fixed `@updateURL` / `@downloadURL` entries pointing to Greasy Fork's stable URLs. Tampermonkey checks for updates on its normal schedule; you can also use **Check for updates** in Tampermonkey or the **Update** action on the script's details page.
+
+If you previously installed from a versioned GitHub Release URL, that old install has no update URL. Reinstall once from Greasy Fork or the stable link above; automatic updates will work afterwards.
 
 ## Usage
 

@@ -34,6 +34,8 @@ export default defineConfig({
         homepageURL: REPO,
         source: REPO,
         supportURL: `${REPO}/issues`,
+        updateURL: 'https://update.greasyfork.org/scripts/608091.meta.js',
+        downloadURL: 'https://update.greasyfork.org/scripts/608091.user.js',
         icon: ICON,
         icon64: ICON,
         match: ['*://*/*'],

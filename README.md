@@ -31,16 +31,18 @@
 
 ## 安装
 
-### 方式一：GitHub Release
-
-1. 安装 [Tampermonkey](https://www.tampermonkey.net/)（或 Violentmonkey）。
-2. 打开 [最新 Release](https://github.com/javalittleman1/resource-helper/releases/latest)。
-3. 下载 `resource-helper.user.js`，拖入浏览器或点击 Tampermonkey 的「安装」。
-4. 任意网页右下角出现机器人按钮即安装成功。
-
-### 方式二：Greasy Fork
+### 方式一：Greasy Fork（推荐，支持自动更新）
 
 打开 [资源助手 Resource Helper](https://greasyfork.org/scripts/608091)，点击「安装此脚本」。脚本介绍使用 Markdown 编写，内容见 [GREASYKFORK.md](GREASYKFORK.md)。
+
+### 方式二：GitHub Release 稳定链接
+
+1. 安装 [Tampermonkey](https://www.tampermonkey.net/)（或 Violentmonkey）。
+2. 打开稳定安装链接：[`releases/latest/download/resource-helper.user.js`](https://github.com/javalittleman1/resource-helper/releases/latest/download/resource-helper.user.js)。
+3. 在 Tampermonkey 中确认安装。
+4. 任意网页右下角出现机器人按钮即安装成功。
+
+> 不要使用 `releases/download/v1.x.x/...` 这种带版本号的链接安装。该链接永远指向那个旧版本，Tampermonkey 检查更新时也会一直检查旧版本，因而不会升级。
 
 ### 方式三：本地构建
 
@@ -49,6 +51,14 @@ pnpm install
 pnpm build
 # 产物：dist/resource-helper.user.js，拖入 Tampermonkey 即可
 ```
+
+> 本地文件安装不会自动更新，需要重新拖入新构建产物。
+
+### 如何更新
+
+脚本元数据已包含固定的 `@updateURL` / `@downloadURL`，指向 Greasy Fork 的稳定地址。Tampermonkey 会按自身设置定期检查更新，也可以在 Tampermonkey 管理面板中点击「检查更新」或脚本详情里的「更新」。
+
+如果之前是从某个 GitHub Release 的**带版本号链接**安装的，旧安装里没有更新地址，需要从 Greasy Fork 或上面的稳定链接**重新安装一次**；之后就能正常自动更新。
 
 ## 使用说明
 
