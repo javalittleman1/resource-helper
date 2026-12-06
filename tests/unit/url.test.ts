@@ -4,6 +4,7 @@ import {
   extensionFromUrl,
   fileNameFromUrl,
   isHttpUrl,
+  parseDataResourceUrl,
   parseSrcset,
   shortenUrl,
   toAbsoluteUrl,
@@ -63,6 +64,36 @@ test('fileNameFromUrl decodes the last path segment', () => {
   assert.equal(fileNameFromUrl('https://example.com/a/%E4%B8%AD%E6%96%87.png'), '中文.png');
   assert.equal(fileNameFromUrl('https://example.com/'), 'example.com');
   assert.equal(fileNameFromUrl('https://example.com/a/b/file.mp4?x=1'), 'file.mp4');
+});
+
+test('parseDataResourceUrl recognises base64 and encoded media data URIs', () => {
+  const png = parseDataResourceUrl('data:image/png;base64,AAAA');
+  assert.deepEqual(png, {
+    url: 'data:image/png;base64,AAAA',
+    mime: 'image/png',
+    kind: 'image',
+    ext: 'png',
+    size: 3,
+  });
+
+  const svg = parseDataResourceUrl('data:image/svg+xml,%3Csvg%20xmlns%3D%22x%22%2F%3E');
+  assert.equal(svg?.kind, 'image');
+  assert.equal(svg?.ext, 'svg');
+  assert.ok((svg?.size ?? 0) > 0);
+
+  const audio = parseDataResourceUrl('data:audio/mpeg;base64,AAAA');
+  assert.equal(audio?.kind, 'audio');
+  assert.equal(audio?.ext, 'mp3');
+
+  assert.equal(parseDataResourceUrl('data:text/plain;base64,SGVsbG8='), null);
+  assert.equal(parseDataResourceUrl('data:image/png;base64,'), null);
+  assert.equal(parseDataResourceUrl('blob:https://example.com/123'), null);
+  assert.equal(parseDataResourceUrl('https://example.com/a.png'), null);
+});
+
+test('fileNameFromUrl names embedded data resources', () => {
+  assert.equal(fileNameFromUrl('data:image/png;base64,AAAA'), 'embedded-image.png');
+  assert.equal(fileNameFromUrl('data:image/svg+xml,%3Csvg%2F%3E'), 'embedded-image.svg');
 });
 
 test('isHttpUrl only accepts http(s)', () => {

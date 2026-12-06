@@ -157,7 +157,7 @@ function mergeResources(resources: RawResource[]): void {
       continue;
     }
 
-    const extFromUrl = extensionFromUrl(raw.url);
+    const extFromUrl = /^data:/i.test(raw.url) ? '' : extensionFromUrl(raw.url);
     const ext = extFromUrl || extensionFromMime(raw.mime) || '';
     const kind =
       raw.kind ?? kindFromMime(raw.mime) ?? kindFromExtension(ext) ?? 'link';

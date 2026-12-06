@@ -1,6 +1,11 @@
 import { kindFromExtension, kindFromMime } from './classify.ts';
 import type { RawResource, ResourceKind } from './types.ts';
-import { extensionFromUrl, parseSrcset, toAbsoluteUrl } from './url.ts';
+import {
+  extensionFromUrl,
+  parseDataResourceUrl,
+  parseSrcset,
+  toAbsoluteUrl,
+} from './url.ts';
 
 const IMAGE_LINK_RELS = new Set([
   'icon',
@@ -35,7 +40,7 @@ export function extractCssUrls(cssText: string): string[] {
   let match: RegExpExecArray | null;
   while ((match = pattern.exec(cssText)) !== null) {
     const value = (match[1] ?? match[2] ?? match[3] ?? '').trim();
-    if (!value || value.startsWith('data:') || value.startsWith('blob:')) continue;
+    if (!value || value.startsWith('blob:')) continue;
     urls.push(value);
   }
   return urls;
@@ -47,7 +52,23 @@ export function scanDocument(doc: Document = document): RawResource[] {
   const base = doc.baseURI;
 
   const add = (raw: string | null | undefined, options: AddOptions): void => {
-    const url = toAbsoluteUrl(raw, base);
+    const value = raw?.trim();
+    if (!value) return;
+
+    if (/^data:/i.test(value)) {
+      const data = parseDataResourceUrl(value);
+      if (!data || found.has(data.url)) return;
+      found.set(data.url, {
+        url: data.url,
+        kind: data.kind,
+        mime: data.mime,
+        size: data.size,
+        source: options.source,
+      });
+      return;
+    }
+
+    const url = toAbsoluteUrl(value, base);
     if (!url) return;
     const ext = extensionFromUrl(url);
     const kind =

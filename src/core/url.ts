@@ -1,4 +1,17 @@
-import { normalizeExtension } from './classify.ts';
+import { extensionFromMime, kindFromMime, normalizeExtension } from './classify.ts';
+import type { ResourceKind } from './types.ts';
+
+/** Skip pathologically large embedded payloads to keep the panel responsive. */
+export const MAX_DATA_URL_LENGTH = 8 * 1024 * 1024;
+
+export interface DataResource {
+  url: string;
+  mime: string;
+  kind: ResourceKind;
+  ext: string;
+  /** Approximate decoded payload size in bytes, `-1` when it cannot be derived. */
+  size: number;
+}
 
 const SKIPPED_PROTOCOLS = [
   'data:',
@@ -39,6 +52,48 @@ export function toAbsoluteUrl(raw: string | null | undefined, base?: string): st
   }
 }
 
+/**
+ * Recognise base64 or URL-encoded `data:` media URIs.
+ * Only image, video and audio MIME types are accepted, and very large payloads
+ * are ignored so one embedded file cannot freeze the panel.
+ */
+export function parseDataResourceUrl(raw: string | null | undefined): DataResource | null {
+  if (!raw) return null;
+  const value = raw.trim();
+  if (!/^data:/i.test(value) || value.length > MAX_DATA_URL_LENGTH) return null;
+
+  const comma = value.indexOf(',');
+  if (comma < 0) return null;
+
+  const metadata = value.slice(5, comma);
+  const mime = metadata.split(';')[0]?.trim().toLowerCase() ?? '';
+  const kind = kindFromMime(mime);
+  if (!kind) return null;
+
+  const payload = value.slice(comma + 1);
+  if (!payload) return null;
+
+  let size = -1;
+  if (/;base64(?:;|$)/i.test(metadata)) {
+    const characters = payload.replace(/[\s=]/g, '').length;
+    if (characters > 0) size = Math.floor((characters * 3) / 4);
+  } else {
+    try {
+      size = new TextEncoder().encode(decodeURIComponent(payload)).length;
+    } catch {
+      size = -1;
+    }
+  }
+
+  return {
+    url: value,
+    mime,
+    kind,
+    ext: extensionFromMime(mime),
+    size,
+  };
+}
+
 /** Extension from a URL path, falling back to common query parameter hints. */
 export function extensionFromUrl(url: string): string {
   let parsed: URL;
@@ -71,6 +126,13 @@ export function extensionFromUrl(url: string): string {
 
 /** Human readable file name used by copy formats. */
 export function fileNameFromUrl(url: string): string {
+  if (/^data:/i.test(url)) {
+    const mime = /^data:([^;,]+)/i.exec(url)?.[1]?.toLowerCase() ?? '';
+    const major = mime.split('/')[0] || 'file';
+    const subtype = mime.split('/')[1]?.split('+')[0] ?? '';
+    return `embedded-${major}${subtype ? `.${subtype}` : ''}`;
+  }
+
   try {
     const parsed = new URL(url);
     const segment = parsed.pathname.split('/').filter(Boolean).pop();

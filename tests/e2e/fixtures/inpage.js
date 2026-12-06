@@ -654,6 +654,28 @@
     await click(rescan);
     includes('rescan button triggers a scan', text('.rh-toast'), '重新嗅探');
 
+    const embedded = document.createElement('img');
+    embedded.src =
+      'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+    embedded.alt = 'embedded base64 image';
+    document.body.appendChild(embedded);
+    await click(rescan);
+    await waitUntil(() => tabCount('image') === 12, 'base64 data image sniffing', 5000);
+    equal('base64 data image is sniffed', tabCount('image'), 12);
+
+    const dataCard = cards().find((card) =>
+      (card.getAttribute('data-url') || '').startsWith('data:image/png'),
+    );
+    check('base64 image card exists', Boolean(dataCard));
+    equal('base64 image extension', dataCard?.getAttribute('data-ext'), 'png');
+    check('base64 image size is derived', Number(dataCard?.getAttribute('data-size')) > 0);
+    equal('base64 image updates the png chip', chipNumbers('png') && chipNumbers('png').count, 2);
+    includes(
+      'base64 image preview keeps the data URL',
+      dataCard?.querySelector('.rh-thumb img')?.getAttribute('src') || '',
+      'data:image/png',
+    );
+
     const overlay = $('.rh-overlay');
     const panel = $('.rh-panel');
     const pointerOptions = {

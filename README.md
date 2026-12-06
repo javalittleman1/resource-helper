@@ -15,7 +15,7 @@
 
 - **卡通机器人按钮**：右下角悬浮机器人图标，点击弹出资源助手面板；支持 `Alt+Shift+R` 快捷呼出、`Esc` 关闭。
 - **可拖动位置**：按住机器人可拖到视口任意位置，松开后自动保存，窗口缩放时自动限制在可视区域内；「重置」会恢复右下角默认位置。
-- **四类资源嗅探**：自动扫描 DOM、`srcset`、CSS `url(...)`、Open Graph 图片、`<video>` / `<audio>` / `<source>`、链接，以及浏览器的 Resource Timing 网络记录；动态新增的图片也会被自动发现。
+- **四类资源嗅探**：自动扫描 DOM、`srcset`、CSS `url(...)`、Open Graph 图片、`<video>` / `<audio>` / `<source>`、链接，以及浏览器的 Resource Timing 网络记录；支持 `data:image/*`、`data:video/*`、`data:audio/*` 形式的 base64 / URL 编码内嵌资源，动态新增的图片也会被自动发现。
 - **URL 过滤**：支持「包含字符」和「正则表达式」两种模式，可切换大小写敏感；正则写错时会显示错误提示且不会破坏列表。
 - **扩展名筛选与勾选**：图片、视频、音频按扩展名分组显示数量；点击扩展名即可全选/取消该类型的全部资源，并实时显示「已选 / 当前筛选 / 总数」。
 - **文件大小过滤**：滑块设置最小文件大小；未知大小的资源可一键隐藏，也可点击「补全大小」，通过 Tampermonkey 的 `GM_xmlhttpRequest` 探测资源体积（HEAD / Range GET）。
@@ -90,7 +90,7 @@ pnpm build
 
 ## 已知限制
 
-- 不处理 `data:`、`blob:` 资源（避免把超长 Base64 塞进列表）。
+- 支持 `data:image/*`、`data:video/*`、`data:audio/*` 内嵌资源（base64 或 URL 编码），会从 MIME 推断扩展名并估算解码后大小；`blob:` 和超过 8MB 的单条 data URL 会被跳过。
 - 页面通过 WebSocket / WebRTC 传输的媒体不会被嗅探。
 - 懒加载图片需滚动后才会被发现；可点击「重新嗅探」按钮手动重扫。
 - 单页应用切换路由后建议点击「重新嗅探」，或等待 MutationObserver 自动发现。

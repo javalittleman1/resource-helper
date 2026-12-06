@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { extractCssUrls, scanPerformance } from '../../src/core/sniff.ts';
 
-test('extractCssUrls finds quoted and unquoted URLs but skips data URIs', () => {
+test('extractCssUrls finds quoted, unquoted and data URLs', () => {
   const css = `
     .a { background: url("a.png"); }
     .b { background-image: url('images/b.jpg'); }
@@ -10,7 +10,13 @@ test('extractCssUrls finds quoted and unquoted URLs but skips data URIs', () => 
     .d { background: url(data:image/png;base64,AAAA); }
     .e { mask: url(#mask); }
   `;
-  assert.deepEqual(extractCssUrls(css), ['a.png', 'images/b.jpg', 'c.webp', '#mask']);
+  assert.deepEqual(extractCssUrls(css), [
+    'a.png',
+    'images/b.jpg',
+    'c.webp',
+    'data:image/png;base64,AAAA',
+    '#mask',
+  ]);
 });
 
 test('extractCssUrls handles empty input', () => {

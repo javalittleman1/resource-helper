@@ -48,6 +48,25 @@ function markFailed(item: ResourceItem): void {
 function loadMore(): void {
   limit.value += PAGE_SIZE;
 }
+
+function isDataUrl(url: string): boolean {
+  return /^data:/i.test(url);
+}
+
+function urlTitle(item: ResourceItem): string {
+  if (isDataUrl(item.url)) {
+    const type = item.mime || item.ext || '未知类型';
+    return `base64 内嵌资源 · ${type} · ${formatBytes(item.size)}`;
+  }
+  return item.url;
+}
+
+function displayUrl(item: ResourceItem): string {
+  if (isDataUrl(item.url)) {
+    return `base64 · ${item.mime || 'data'} · ${formatBytes(item.size)}`;
+  }
+  return item.url;
+}
 </script>
 
 <template>
@@ -128,7 +147,7 @@ function loadMore(): void {
           <span class="rh-ext-badge">{{ item.ext || '未知' }}</span>
         </div>
         <div class="rh-card-body">
-          <span class="rh-card-name" :title="item.url">{{ fileNameFromUrl(item.url) }}</span>
+          <span class="rh-card-name" :title="urlTitle(item)">{{ fileNameFromUrl(item.url) }}</span>
           <div class="rh-card-meta">
             <span class="rh-size">{{ formatBytes(item.size) }}</span>
             <div class="rh-card-actions">
@@ -182,9 +201,9 @@ function loadMore(): void {
           :href="item.url"
           target="_blank"
           rel="noopener noreferrer"
-          :title="item.url"
+          :title="urlTitle(item)"
           @click.stop
-          >{{ item.url }}</a
+          >{{ displayUrl(item) }}</a
         >
         <span class="rh-size" :title="item.size > 0 ? `${item.size} B` : '大小未知'">
           {{ formatBytes(item.size) }}
