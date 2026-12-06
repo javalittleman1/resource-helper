@@ -5,11 +5,15 @@ import {
   DOWNLOAD_EMPTY_MESSAGE,
   DOWNLOAD_LIMIT_MESSAGE,
   DOWNLOAD_UNSUPPORTED_MESSAGE,
+  FAILURE_REPORT_NAME,
   MAX_ZIP_BYTES,
   MAX_ZIP_FILES,
+  RETRY_ZIP_FILE_NAME,
   ZIP_FILE_NAME,
   batchBlockReason,
   buildDownloadName,
+  buildFailureReport,
+  classifyDownloadError,
   decodeDataUrlBytes,
   fetchResourceBytes,
   packageBlockReason,
@@ -86,6 +90,47 @@ test('package and batch reasons follow the requested limits', () => {
 
 test('ZIP file name is fixed', () => {
   assert.equal(ZIP_FILE_NAME, '资源助手-打包下载.zip');
+  assert.equal(RETRY_ZIP_FILE_NAME, '资源助手-失败重试.zip');
+  assert.equal(FAILURE_REPORT_NAME, '下载失败清单.txt');
+});
+
+test('classifyDownloadError produces actionable reasons', () => {
+  assert.equal(
+    classifyDownloadError(new Error('HTTP 403')),
+    '服务器拒绝访问（HTTP 403，可能有防盗链）',
+  );
+  assert.equal(classifyDownloadError(new Error('HTTP 404')), '文件不存在（HTTP 404）');
+  assert.equal(classifyDownloadError(new Error('HTTP 500')), '服务器返回 HTTP 500');
+  assert.equal(classifyDownloadError(new Error('Request timed out')), '网络请求失败或超时');
+  assert.equal(
+    classifyDownloadError(new Error('Unsupported data URL')),
+    '内嵌 data URL 无法解码',
+  );
+  assert.equal(classifyDownloadError(new Error('GM_download failed')), '浏览器下载失败或已取消');
+  assert.equal(classifyDownloadError(new Error('Empty binary response')), '服务器返回空内容');
+  assert.match(classifyDownloadError(new Error('strange')), /strange/);
+});
+
+test('buildFailureReport lists names, URLs and reasons', () => {
+  const report = buildFailureReport([
+    {
+      item: image({ url: 'https://cdn.test/a.png' }),
+      name: 'a.png',
+      reason: '网络请求失败或超时',
+      at: 0,
+    },
+    {
+      item: image({ url: 'data:image/png;base64,AAAA' }),
+      name: 'embedded-image.png',
+      reason: '内嵌 data URL 无法解码',
+      at: 0,
+    },
+  ]);
+  assert.match(report, /1\. a\.png/);
+  assert.match(report, /https:\/\/cdn\.test\/a\.png/);
+  assert.match(report, /网络请求失败或超时/);
+  assert.match(report, /内嵌 data URL/);
+  assert.doesNotMatch(report, /AAAA/);
 });
 
 test('decodeDataUrlBytes handles base64 and URL-encoded media', () => {

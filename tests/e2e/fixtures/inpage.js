@@ -688,6 +688,13 @@
     };
 
     try {
+      const resultPanel = () => shadowRoot()?.querySelector('.rh-result-panel') ?? null;
+      const closeResults = async () => {
+        const closeButton = shadowRoot()?.querySelector('[data-result-close]');
+        if (closeButton) await click(closeButton);
+        await waitUntil(() => !resultPanel(), 'close download results', 3000);
+      };
+
       const packageButton = $('[data-package]');
       const batchButton = $('[data-batch]');
       check('package download is enabled for images', !packageButton.disabled);
@@ -702,19 +709,61 @@
       const zipView = new DataView(zipBytes.buffer);
       equal('package is a ZIP archive', zipView.getUint32(0, true), 0x04034b50);
       const zipText = new TextDecoder('latin1').decode(zipBytes);
+      const zipUtf8 = new TextDecoder('utf-8', { fatal: false }).decode(zipBytes);
       includes('package contains the base64 image', zipText, 'embedded-image.png');
       includes('package contains regular images', zipText, 'blue.svg');
+      includes('package includes the failure report', zipUtf8, '下载失败清单.txt');
+
+      await waitUntil(() => Boolean(resultPanel()), 'package failure panel', 5000);
+      includes('result panel lists the failed image', resultPanel().textContent || '', 'missing.svg');
+      includes('result panel shows the failure reason', resultPanel().textContent || '', 'HTTP 404');
+      includes('result panel shows the failure count', resultPanel().textContent || '', '失败 1');
+      includes(
+        'footer shows the failure entry',
+        $('[data-failure-chip]')?.textContent || '',
+        '下载失败 1',
+      );
+
+      window.__copied = '';
+      await click($('[data-result-copy]'));
+      await waitUntil(
+        () => String(window.__copied || '').includes('missing.svg'),
+        'copy failed links',
+        3000,
+      );
+      check(
+        'copy failed links copies the failed URL',
+        String(window.__copied || '').includes('missing.svg'),
+      );
+
+      await click($('[data-result-export]'));
+      await waitUntil(() => window.__downloads.length >= 2, 'export failure list', 5000);
+      equal(
+        'failure export file name',
+        window.__downloads[1].name,
+        '资源助手-下载失败清单.txt',
+      );
+
+      await click($('[data-result-retry]'));
+      await sleep(800);
+      check('retry keeps the failure result open', Boolean(resultPanel()));
+      includes('retry still lists the failed image', resultPanel().textContent || '', 'missing.svg');
+
+      await closeResults();
+      check('footer failure chip remains after closing', Boolean($('[data-failure-chip]')));
 
       const splitTypes = $('[data-zip-by-type]');
       await click(splitTypes);
       await click(packageButton);
-      await waitUntil(() => window.__downloads.length >= 2, 'split package download', 15000);
+      await waitUntil(() => window.__downloads.length >= 3, 'split package download', 15000);
       const splitZip = new Uint8Array(
-        await (await fetch(window.__downloads[1].href)).arrayBuffer(),
+        await (await fetch(window.__downloads[2].href)).arrayBuffer(),
       );
       const splitText = new TextDecoder('latin1').decode(splitZip);
       includes('distinguish types uses a png folder', splitText, 'png/embedded-image.png');
       includes('distinguish types uses an svg folder', splitText, 'svg/blue.svg');
+      await waitUntil(() => Boolean(resultPanel()), 'split package failure panel', 5000);
+      await closeResults();
 
       await click(splitTypes);
       const firstCardDownload = Array.from(
@@ -722,11 +771,11 @@
       ).find((button) => (button.textContent || '').includes('下载'));
       check('image cards have a download button', Boolean(firstCardDownload));
       await click(firstCardDownload);
-      await waitUntil(() => window.__downloads.length >= 3, 'single image download', 8000);
+      await waitUntil(() => window.__downloads.length >= 4, 'single image download', 8000);
       check(
         'single download has a file name',
-        /\.(png|svg|jpe?g|webp|gif)$/i.test(window.__downloads[2].name),
-        window.__downloads[2].name,
+        /\.(png|svg|jpe?g|webp|gif)$/i.test(window.__downloads[3].name),
+        window.__downloads[3].name,
       );
 
       await click(buttonByText('清空勾选'));
@@ -743,6 +792,11 @@
         'batch download triggers one download per selected image',
         window.__downloads.length >= beforeBatch + 2,
         window.__downloads.length - beforeBatch,
+      );
+      check('successful batch download closes the result panel', !resultPanel());
+      check(
+        'successful batch download clears the failure chip',
+        !shadowRoot()?.querySelector('[data-failure-chip]'),
       );
 
       await click($('[data-tab="video"]'));

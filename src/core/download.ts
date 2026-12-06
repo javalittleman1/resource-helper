@@ -4,6 +4,48 @@ import { fileNameFromUrl, parseDataResourceUrl } from './url.ts';
 export const MAX_ZIP_FILES = 50;
 export const MAX_ZIP_BYTES = 500 * 1024 * 1024;
 export const ZIP_FILE_NAME = '资源助手-打包下载.zip';
+export const RETRY_ZIP_FILE_NAME = '资源助手-失败重试.zip';
+export const FAILURE_REPORT_NAME = '下载失败清单.txt';
+export const FAILURE_EXPORT_NAME = '资源助手-下载失败清单.txt';
+
+export interface DownloadFailure {
+  item: ResourceItem;
+  name: string;
+  reason: string;
+  at: number;
+}
+
+export function classifyDownloadError(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error);
+  const http = /^HTTP\s+(\d+)/i.exec(message);
+  if (http?.[1]) {
+    const status = Number(http[1]);
+    if (status === 403) return '服务器拒绝访问（HTTP 403，可能有防盗链）';
+    if (status === 404) return '文件不存在（HTTP 404）';
+    return `服务器返回 HTTP ${status}`;
+  }
+  if (/timed out|timeout|Network error|Failed to fetch|fetch failed/i.test(message)) {
+    return '网络请求失败或超时';
+  }
+  if (/Unsupported data URL|InvalidCharacterError|atob|decode/i.test(message)) {
+    return '内嵌 data URL 无法解码';
+  }
+  if (/GM_download/i.test(message)) return '浏览器下载失败或已取消';
+  if (/Empty binary/i.test(message)) return '服务器返回空内容';
+  return `下载失败${message ? `：${message.slice(0, 120)}` : ''}`;
+}
+
+/** Human-readable failure report used by the ZIP and the export action. */
+export function buildFailureReport(failures: readonly DownloadFailure[]): string {
+  return failures
+    .map((failure, index) => {
+      const url = /^data:/i.test(failure.item.url)
+        ? '内嵌 data URL（内容不导出）'
+        : failure.item.url;
+      return `${index + 1}. ${failure.name}\n${url}\n原因：${failure.reason}\n`;
+    })
+    .join('\n');
+}
 
 export const DOWNLOAD_UNSUPPORTED_MESSAGE =
   '该类型不支持下载，请复制链接到下载软件或其它下载工具中下载。';

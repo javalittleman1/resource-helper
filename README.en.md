@@ -24,6 +24,7 @@
 - **Selection counters** — selected, currently filtered and total counts are always visible and update with both filtering and manual selection.
 - **Copy and reset** — copy selected links as plain text, Markdown, HTML or JSON; reset filters, selections, sorting and preview size in one click.
 - **Image downloads** — **Package download** and **Batch download** at the bottom both use the selected images. Enable **Separate types** to create per-extension folders in the ZIP. Image cards and table rows also have an individual **Download** button. Non-image tabs disable these controls and explain that links should be copied to a download manager instead.
+- **Failure handling** — if any download fails, a **Download results** panel lists the filename, reason and URL. You can retry failed items, copy failed links, export a failure list, or open an item in a new tab. A partially failed package still produces a ZIP with a `下载失败清单.txt` report.
 - **Automatic and manual rescan** — opening the panel always re-scans the page; the **Rescan** button in the header refreshes the list immediately after a site updates content in place.
 - **Safe integration** — the panel lives in a Shadow DOM, so host page styles never leak in or out. Rendering is paginated at 120 items per page, with a 5000-item cap per type.
 
@@ -60,6 +61,7 @@ pnpm build
 7. Choose a copy format at the bottom right and click **Copy N items**; click **Reset** to restore everything.
 8. Click **Rescan** in the panel header to re-scan immediately; opening the panel also triggers a fresh scan automatically.
 9. On the Images tab, use **Package download** to create `资源助手-打包下载.zip`, or **Batch download** to save the selected images one by one. **Separate types** groups ZIP entries into extension folders. Use the card or row **Download** button for a single image. Package download is disabled above 50 images or 500 MB; use batch or individual downloads instead.
+10. If some downloads fail, the **Download results** panel opens. Retry failed items (package retry creates `资源助手-失败重试.zip`), copy failed links, export a failure list, or open an item in a new tab. After closing, use the **下载失败 N** footer chip to reopen it. Failed images are marked **失败** in the list.
 
 > Copy and download scope: resources in the active tab that match the current URL/size filters and are selected, in the current sort order.
 
@@ -97,8 +99,9 @@ Resource Timing only reports resources that the browser has already loaded. For 
 - Lazy-loaded images appear after scrolling; use the **Rescan** button to refresh.
 - Resource sizes depend on `decodedBodySize`; cross-origin resources without `Timing-Allow-Origin` may remain unknown.
 - Each type keeps at most 5000 items; the panel shows a notice when the limit is reached.
-- Package download is limited to 50 images or 500 MB. Cross-origin images that the server rejects are skipped and counted in the result message.
-- Batch download triggers several browser downloads in a row; the browser may ask you to allow multiple downloads.
+- Package download is limited to 50 images or 500 MB. Cross-origin images that the server rejects are skipped and shown with a reason in the failure panel.
+- Batch download triggers several browser downloads in a row; the browser may ask you to allow multiple downloads. The script cannot always detect browser-level blocking, and the failure panel notes this.
+- Failure state is cleared by the next package/batch download or **Reset**. A failed single download is added to the current failure list.
 
 ## Development
 

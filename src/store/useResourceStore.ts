@@ -15,14 +15,21 @@ import { buildCopyText } from '../core/format.ts';
 import {
   DOWNLOAD_BUSY_MESSAGE,
   DOWNLOAD_UNSUPPORTED_MESSAGE,
+  FAILURE_EXPORT_NAME,
+  FAILURE_REPORT_NAME,
+  RETRY_ZIP_FILE_NAME,
   ZIP_FILE_NAME,
   batchBlockReason,
+  buildDownloadName,
+  buildFailureReport,
+  classifyDownloadError,
   downloadBlob,
   downloadItem,
   fetchResourceBytes,
   packageBlockReason,
   uniqueZipName,
 } from '../core/download.ts';
+import type { DownloadFailure } from '../core/download.ts';
 import { cancelSizeFetch, fetchMissingSizes, hasSizeFetcher } from '../core/sizeFetcher.ts';
 import { ResourceSniffer } from '../core/sniff.ts';
 import { loadStored, saveStored } from '../core/storage.ts';
@@ -122,7 +129,7 @@ const fabPosition = ref<{ x: number; y: number } | null>(
 const zipByType = ref(saved.zipByType === true);
 const downloadState = reactive<{
   running: boolean;
-  mode: 'zip' | 'batch' | null;
+  mode: 'zip' | 'batch' | 'single' | null;
   done: number;
   total: number;
 }>({
@@ -130,6 +137,21 @@ const downloadState = reactive<{
   mode: null,
   done: 0,
   total: 0,
+});
+const downloadFailures = ref<DownloadFailure[]>([]);
+const downloadResult = reactive<{
+  open: boolean;
+  mode: 'zip' | 'batch' | 'single' | null;
+  successCount: number;
+}>({
+  open: false,
+  mode: null,
+  successCount: 0,
+});
+const failureByUrl = computed(() => {
+  const map = new Map<string, string>();
+  for (const failure of downloadFailures.value) map.set(failure.item.url, failure.reason);
+  return map;
 });
 
 const isOpen = ref(false);
@@ -390,6 +412,10 @@ function reset(): void {
   sizeProgress.running = false;
   sizeProgress.done = 0;
   sizeProgress.total = 0;
+  downloadFailures.value = [];
+  downloadResult.open = false;
+  downloadResult.mode = null;
+  downloadResult.successCount = 0;
 
   activeKind.value = 'image';
   ensureActiveTab();
@@ -441,6 +467,106 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+function failureFromError(item: ResourceItem, error: unknown): DownloadFailure {
+  return {
+    item,
+    name: buildDownloadName(item),
+    reason: classifyDownloadError(error),
+    at: Date.now(),
+  };
+}
+
+function recordFailure(item: ResourceItem, error: unknown): void {
+  const failure = failureFromError(item, error);
+  const existing = downloadFailures.value.find((entry) => entry.item.url === item.url);
+  if (existing) {
+    existing.name = failure.name;
+    existing.reason = failure.reason;
+    existing.at = failure.at;
+  } else {
+    downloadFailures.value.push(failure);
+  }
+}
+
+function clearFailure(url: string): void {
+  const index = downloadFailures.value.findIndex((entry) => entry.item.url === url);
+  if (index >= 0) downloadFailures.value.splice(index, 1);
+}
+
+async function packageItems(targets: readonly ResourceItem[], filename: string): Promise<void> {
+  const entries: { name: string; data: Uint8Array }[] = [];
+  const usedNames = new Set<string>();
+  const failures: DownloadFailure[] = [];
+
+  downloadState.total = targets.length;
+  downloadState.done = 0;
+
+  for (const item of targets) {
+    try {
+      const data = await fetchResourceBytes(item.url);
+      entries.push({ name: uniqueZipName(item, zipByType.value, usedNames), data });
+    } catch (error) {
+      failures.push(failureFromError(item, error));
+    }
+    downloadState.done += 1;
+  }
+
+  const successCount = entries.length;
+
+  if (entries.length > 0) {
+    if (failures.length > 0) {
+      entries.push({
+        name: FAILURE_REPORT_NAME,
+        data: new TextEncoder().encode(buildFailureReport(failures)),
+      });
+    }
+    downloadBlob(createZip(entries), filename);
+  }
+
+  downloadFailures.value = failures;
+  downloadResult.open = failures.length > 0;
+  downloadResult.mode = 'zip';
+  downloadResult.successCount = successCount;
+
+  if (successCount === 0) {
+    showToast('打包失败：没有成功获取任何图片', 'error');
+  } else if (failures.length > 0) {
+    showToast(`已打包 ${successCount} 张图片，失败 ${failures.length} 张`, 'info');
+  } else {
+    showToast(`已打包 ${successCount} 张图片`, 'success');
+  }
+}
+
+async function batchItems(targets: readonly ResourceItem[]): Promise<void> {
+  const failures: DownloadFailure[] = [];
+  let succeeded = 0;
+
+  downloadState.total = targets.length;
+  downloadState.done = 0;
+
+  for (const item of targets) {
+    try {
+      await downloadItem(item);
+      succeeded += 1;
+    } catch (error) {
+      failures.push(failureFromError(item, error));
+    }
+    downloadState.done += 1;
+    if (downloadState.done < downloadState.total) await sleep(350);
+  }
+
+  downloadFailures.value = failures;
+  downloadResult.open = failures.length > 0;
+  downloadResult.mode = 'batch';
+  downloadResult.successCount = succeeded;
+
+  if (failures.length > 0) {
+    showToast(`已触发 ${succeeded} 个下载，失败 ${failures.length} 个`, 'info');
+  } else {
+    showToast(`已触发 ${succeeded} 个下载`, 'success');
+  }
+}
+
 async function downloadOne(item: ResourceItem): Promise<void> {
   if (item.kind !== 'image') {
     showToast(DOWNLOAD_UNSUPPORTED_MESSAGE, 'error');
@@ -453,9 +579,15 @@ async function downloadOne(item: ResourceItem): Promise<void> {
 
   try {
     await downloadItem(item);
+    clearFailure(item.url);
+    if (downloadFailures.value.length === 0) downloadResult.open = false;
     showToast('已开始下载', 'success');
-  } catch {
-    showToast('下载失败，请尝试复制链接后用下载工具保存', 'error');
+  } catch (error) {
+    recordFailure(item, error);
+    downloadResult.mode = 'single';
+    downloadResult.successCount = 0;
+    downloadResult.open = true;
+    showToast('下载失败，详见下载结果', 'error');
   }
 }
 
@@ -472,36 +604,18 @@ async function downloadPackage(): Promise<void> {
     return;
   }
 
+  downloadFailures.value = [];
+  downloadResult.open = false;
+  downloadResult.mode = 'zip';
+  downloadResult.successCount = 0;
+
   downloadState.running = true;
   downloadState.mode = 'zip';
   downloadState.done = 0;
   downloadState.total = selected.length;
 
-  const entries: { name: string; data: Uint8Array }[] = [];
-  const usedNames = new Set<string>();
-  let failed = 0;
-
   try {
-    for (const item of selected) {
-      try {
-        const data = await fetchResourceBytes(item.url);
-        entries.push({ name: uniqueZipName(item, zipByType.value, usedNames), data });
-      } catch {
-        failed += 1;
-      }
-      downloadState.done += 1;
-    }
-
-    if (entries.length === 0) {
-      showToast('打包失败：没有成功获取任何图片', 'error');
-      return;
-    }
-
-    downloadBlob(createZip(entries), ZIP_FILE_NAME);
-    showToast(
-      `已打包 ${entries.length} 张图片${failed > 0 ? `，失败 ${failed} 张` : ''}`,
-      failed > 0 ? 'info' : 'success',
-    );
+    await packageItems(selected, ZIP_FILE_NAME);
   } catch {
     showToast('打包下载失败，请尝试使用“批量下载”', 'error');
   } finally {
@@ -512,45 +626,125 @@ async function downloadPackage(): Promise<void> {
 
 async function downloadBatch(): Promise<void> {
   const selected = selectedCurrent.value;
-  const reason = batchBlockReason(
-    activeKind.value,
-    selected.length,
-    downloadState.running,
-  );
+  const reason = batchBlockReason(activeKind.value, selected.length, downloadState.running);
   if (reason) {
     showToast(reason, 'error');
     return;
   }
+
+  downloadFailures.value = [];
+  downloadResult.open = false;
+  downloadResult.mode = 'batch';
+  downloadResult.successCount = 0;
 
   downloadState.running = true;
   downloadState.mode = 'batch';
   downloadState.done = 0;
   downloadState.total = selected.length;
 
-  let succeeded = 0;
-  let failed = 0;
-
   try {
-    for (const item of selected) {
-      try {
-        await downloadItem(item);
-        succeeded += 1;
-      } catch {
-        failed += 1;
-      }
-      downloadState.done += 1;
-      if (downloadState.done < downloadState.total) await sleep(350);
-    }
-
-    showToast(
-      `已触发 ${succeeded} 个下载${failed > 0 ? `，失败 ${failed} 个` : ''}`,
-      failed > 0 ? 'info' : 'success',
-    );
+    await batchItems(selected);
   } finally {
     downloadState.running = false;
     downloadState.mode = null;
   }
 }
+
+async function retryFailedDownloads(): Promise<void> {
+  if (downloadState.running || downloadFailures.value.length === 0) return;
+
+  const targets = downloadFailures.value.map((failure) => failure.item);
+  const mode = downloadResult.mode ?? 'batch';
+
+  downloadState.running = true;
+  downloadState.mode = mode;
+  downloadState.done = 0;
+  downloadState.total = targets.length;
+
+  try {
+    if (mode === 'zip') {
+      await packageItems(targets, RETRY_ZIP_FILE_NAME);
+      if (downloadFailures.value.length === 0) {
+        downloadResult.open = false;
+        showToast('失败项已全部重试成功', 'success');
+      }
+      return;
+    }
+
+    const failures: DownloadFailure[] = [];
+    let succeeded = 0;
+
+    for (const item of targets) {
+      try {
+        await downloadItem(item);
+        succeeded += 1;
+      } catch (error) {
+        failures.push(failureFromError(item, error));
+      }
+      downloadState.done += 1;
+      if (downloadState.done < downloadState.total) await sleep(350);
+    }
+
+    downloadFailures.value = failures;
+    downloadResult.mode = mode;
+    downloadResult.successCount = succeeded;
+    downloadResult.open = failures.length > 0;
+
+    if (failures.length === 0) {
+      showToast('失败项已全部重试成功', 'success');
+    } else {
+      showToast(`重试完成：成功 ${succeeded} 个，失败 ${failures.length} 个`, 'info');
+    }
+  } finally {
+    downloadState.running = false;
+    downloadState.mode = null;
+  }
+}
+
+function openDownloadResults(): void {
+  if (downloadFailures.value.length > 0) downloadResult.open = true;
+}
+
+function closeDownloadResults(): void {
+  downloadResult.open = false;
+}
+
+async function copyFailedLinks(): Promise<void> {
+  if (downloadFailures.value.length === 0) return;
+  const urls = downloadFailures.value.map((failure) => failure.item.url);
+  const ok = await copyText(urls.join('\n'));
+  showToast(
+    ok ? `已复制 ${urls.length} 条失败链接` : '复制失败，请检查剪贴板权限',
+    ok ? 'success' : 'error',
+  );
+}
+
+function exportFailedList(): void {
+  if (downloadFailures.value.length === 0) return;
+  downloadBlob(
+    new Blob([buildFailureReport(downloadFailures.value)], {
+      type: 'text/plain;charset=utf-8',
+    }),
+    FAILURE_EXPORT_NAME,
+  );
+  showToast('已导出失败清单', 'success');
+}
+
+async function copyFailureUrl(failure: DownloadFailure): Promise<void> {
+  const ok = await copyText(failure.item.url);
+  showToast(ok ? '失败链接已复制' : '复制失败', ok ? 'success' : 'error');
+}
+
+function openFailureUrl(failure: DownloadFailure): void {
+  if (/^https?:/i.test(failure.item.url)) {
+    window.open(failure.item.url, '_blank', 'noopener,noreferrer');
+    showToast('已在新标签页打开', 'success');
+    return;
+  }
+
+  void copyFailureUrl(failure);
+}
+
 
 function startSniffing(doc: Document = document): void {
   if (sniffer) return;
@@ -580,6 +774,9 @@ export function useResourceStore() {
     fabPosition,
     zipByType,
     downloadState,
+    downloadFailures,
+    downloadResult,
+    failureByUrl,
     isOpen,
     toast,
     sizeProgress,
@@ -613,6 +810,13 @@ export function useResourceStore() {
     downloadOne,
     downloadPackage,
     downloadBatch,
+    retryFailedDownloads,
+    openDownloadResults,
+    closeDownloadResults,
+    copyFailedLinks,
+    exportFailedList,
+    copyFailureUrl,
+    openFailureUrl,
     reset,
     fillSizes,
     startSniffing,

@@ -11,6 +11,7 @@ const props = defineProps<{
   sortKey: SortKey;
   sortDir: SortDir;
   thumbSize: number;
+  failures: Map<string, string>;
 }>();
 
 const emit = defineEmits<{
@@ -46,6 +47,16 @@ function arrow(key: SortKey): string {
 
 function markFailed(item: ResourceItem): void {
   failed.add(item.url);
+}
+
+function failureReason(item: ResourceItem): string {
+  return props.failures.get(item.url) ?? '';
+}
+
+function downloadTitle(item: ResourceItem): string {
+  const reason = failureReason(item);
+  if (reason) return `上次下载失败：${reason}\n点击重试`;
+  return downloadable.value ? '下载此图片' : DOWNLOAD_UNSUPPORTED_MESSAGE;
 }
 
 function loadMore(): void {
@@ -124,7 +135,10 @@ function displayUrl(item: ResourceItem): string {
         v-for="item in visibleItems"
         :key="item.url"
         class="rh-card"
-        :class="{ 'rh-card-selected': item.selected }"
+        :class="{
+          'rh-card-selected': item.selected,
+          'rh-card-failed': Boolean(failureReason(item)),
+        }"
         :data-url="item.url"
         :data-ext="item.ext"
         :data-size="item.size"
@@ -152,12 +166,19 @@ function displayUrl(item: ResourceItem): string {
         <div class="rh-card-body">
           <span class="rh-card-name" :title="urlTitle(item)">{{ fileNameFromUrl(item.url) }}</span>
           <div class="rh-card-meta">
+            <span
+              v-if="failureReason(item)"
+              class="rh-fail-badge"
+              :title="`上次下载失败：${failureReason(item)}`"
+              >失败</span
+            >
             <span class="rh-size">{{ formatBytes(item.size) }}</span>
             <div class="rh-card-actions">
               <button
                 type="button"
                 class="rh-mini-btn"
-                title="下载此图片"
+                :class="{ 'rh-mini-btn-failed': Boolean(failureReason(item)) }"
+                :title="downloadTitle(item)"
                 @click.stop="emit('download', item)"
               >
                 下载
@@ -192,7 +213,10 @@ function displayUrl(item: ResourceItem): string {
         v-for="item in visibleItems"
         :key="item.url"
         class="rh-row"
-        :class="{ 'rh-row-selected': item.selected }"
+        :class="{
+          'rh-row-selected': item.selected,
+          'rh-row-failed': Boolean(failureReason(item)),
+        }"
         :data-url="item.url"
         :data-ext="item.ext"
         :data-size="item.size"
@@ -207,26 +231,35 @@ function displayUrl(item: ResourceItem): string {
           />
         </label>
         <span class="rh-type-badge">{{ item.ext || (item.mime ? item.mime.split('/')[1] : '—') }}</span>
-        <a
-          class="rh-url"
-          :href="item.url"
-          target="_blank"
-          rel="noopener noreferrer"
-          :title="urlTitle(item)"
-          @click.stop
-          >{{ displayUrl(item) }}</a
-        >
+        <div class="rh-url-cell">
+          <a
+            class="rh-url"
+            :href="item.url"
+            target="_blank"
+            rel="noopener noreferrer"
+            :title="urlTitle(item)"
+            @click.stop
+            >{{ displayUrl(item) }}</a
+          >
+          <span
+            v-if="failureReason(item)"
+            class="rh-fail-badge"
+            :title="`上次下载失败：${failureReason(item)}`"
+            >失败</span
+          >
+        </div>
         <span class="rh-size" :title="item.size > 0 ? `${item.size} B` : '大小未知'">
           {{ formatBytes(item.size) }}
         </span>
         <div class="rh-row-actions">
           <span
             class="rh-download-hint"
-            :title="downloadable ? '下载此图片' : DOWNLOAD_UNSUPPORTED_MESSAGE"
+            :title="downloadTitle(item)"
           >
             <button
               type="button"
               class="rh-mini-btn"
+              :class="{ 'rh-mini-btn-failed': Boolean(failureReason(item)) }"
               :disabled="!downloadable"
               @click="emit('download', item)"
             >

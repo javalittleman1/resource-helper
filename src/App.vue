@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import DownloadResults from './components/DownloadResults.vue';
 import ExtensionChips from './components/ExtensionChips.vue';
 import RangeSlider from './components/RangeSlider.vue';
 import ResourceList from './components/ResourceList.vue';
@@ -21,6 +22,9 @@ const {
   fabPosition,
   zipByType,
   downloadState,
+  downloadFailures,
+  downloadResult,
+  failureByUrl,
   selectedCurrent,
   selectedKnownSize,
   isOpen,
@@ -86,6 +90,11 @@ const batchTitle = computed(
     batchReason.value ||
     `逐个下载已勾选的 ${selectedCurrent.value.length} 张图片`,
 );
+const downloadProgressLabel = computed(() => {
+  if (downloadState.mode === 'zip') return '打包下载';
+  if (downloadState.mode === 'single') return '下载中';
+  return '批量下载';
+});
 
 async function downloadOne(item: ResourceItem): Promise<void> {
   await store.downloadOne(item);
@@ -266,9 +275,15 @@ function onFormatChange(event: Event): void {
 }
 
 function onKeydown(event: KeyboardEvent): void {
-  if (event.key === 'Escape' && isOpen.value) {
-    store.closePanel();
-    return;
+  if (event.key === 'Escape') {
+    if (downloadResult.open) {
+      store.closeDownloadResults();
+      return;
+    }
+    if (isOpen.value) {
+      store.closePanel();
+      return;
+    }
   }
   if (event.altKey && event.shiftKey && (event.key === 'r' || event.key === 'R')) {
     event.preventDefault();
@@ -491,6 +506,7 @@ onBeforeUnmount(() => {
             :sort-key="currentSort.key"
             :sort-dir="currentSort.dir"
             :thumb-size="thumbSize"
+            :failures="failureByUrl"
             @sort="onSort"
             @toggle="store.toggleItem"
             @copy="copyOne"
@@ -506,9 +522,18 @@ onBeforeUnmount(() => {
             <span v-if="hasFilter" class="rh-muted">当前筛选后显示 {{ formatNumber(stats.filtered) }} 条</span>
             <span v-else class="rh-muted">按 Esc 关闭 · Alt+Shift+R 呼出</span>
             <span v-if="downloadState.running" class="rh-download-progress" data-download-progress>
-              {{ downloadState.mode === 'zip' ? '打包下载' : '批量下载' }}
+              {{ downloadProgressLabel }}
               {{ downloadState.done }} / {{ downloadState.total }}
             </span>
+            <button
+              v-if="downloadFailures.length > 0"
+              type="button"
+              class="rh-fail-chip"
+              data-failure-chip
+              @click="store.openDownloadResults()"
+            >
+              下载失败 {{ downloadFailures.length }}
+            </button>
           </div>
           <div class="rh-footer-actions">
             <div class="rh-download-group">
@@ -597,5 +622,19 @@ onBeforeUnmount(() => {
     <div v-if="toast" :key="toast.id" class="rh-toast" :class="`rh-toast-${toast.type}`" role="status">
       {{ toast.message }}
     </div>
+
+    <DownloadResults
+      :open="downloadResult.open"
+      :failures="downloadFailures"
+      :mode="downloadResult.mode"
+      :success-count="downloadResult.successCount"
+      :retrying="downloadState.running"
+      @close="store.closeDownloadResults()"
+      @retry="store.retryFailedDownloads()"
+      @copy-failed="store.copyFailedLinks()"
+      @export="store.exportFailedList()"
+      @copy-item="store.copyFailureUrl"
+      @open-item="store.openFailureUrl"
+    />
   </div>
 </template>
