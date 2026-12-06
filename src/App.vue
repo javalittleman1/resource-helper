@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import DownloadResults from './components/DownloadResults.vue';
-import ExtensionChips from './components/ExtensionChips.vue';
-import RangeSlider from './components/RangeSlider.vue';
+import ExtensionChips from './components/ExtensionChips.vue';import RangeSlider from './components/RangeSlider.vue';
 import ResourceList from './components/ResourceList.vue';
 import RobotIcon from './components/RobotIcon.vue';
+import { VERSION } from './version.ts';
 import { copyText } from './core/clipboard.ts';
 import { clampFabPosition } from './core/fab.ts';
 import { batchBlockReason, packageBlockReason } from './core/download.ts';
@@ -339,6 +339,7 @@ onBeforeUnmount(() => {
           </div>
           <div class="rh-header-actions">
             <span class="rh-pill" data-header-total>共 {{ formatNumber(totalCount) }} 项</span>
+            <span class="rh-pill rh-version-pill" data-version>v{{ VERSION }}</span>
             <span v-if="truncated" class="rh-pill rh-pill-warn">已达单类上限</span>
             <button
               type="button"

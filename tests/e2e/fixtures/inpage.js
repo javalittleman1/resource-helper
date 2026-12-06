@@ -185,6 +185,12 @@
     await click(fab);
     await waitUntil(() => shadowRoot().querySelector('.rh-panel'), 'panel to open', 5000);
     check('panel opens when the robot button is clicked', Boolean($('.rh-panel')));
+    const displayedVersion = ($('[data-version]').textContent || '').trim();
+    check(
+      'panel shows the script version',
+      /^v\d+\.\d+\.\d+$/.test(displayedVersion),
+      displayedVersion,
+    );
     includes('header shows the total count', text('[data-header-total]'), '17');
   } catch (error) {
     check('panel open block', false, String(error));
