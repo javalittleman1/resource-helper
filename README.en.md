@@ -23,6 +23,7 @@
 - **Sortable lists** — every list can be sorted by URL, type/extension or file size in ascending or descending order. Unknown sizes always stay at the end.
 - **Selection counters** — selected, currently filtered and total counts are always visible and update with both filtering and manual selection.
 - **Copy and reset** — copy selected links as plain text, Markdown, HTML or JSON; reset filters, selections, sorting and preview size in one click.
+- **Image downloads** — **Package download** and **Batch download** at the bottom both use the selected images. Enable **Separate types** to create per-extension folders in the ZIP. Image cards and table rows also have an individual **Download** button. Non-image tabs disable these controls and explain that links should be copied to a download manager instead.
 - **Automatic and manual rescan** — opening the panel always re-scans the page; the **Rescan** button in the header refreshes the list immediately after a site updates content in place.
 - **Safe integration** — the panel lives in a Shadow DOM, so host page styles never leak in or out. Rendering is paginated at 120 items per page, with a 5000-item cap per type.
 
@@ -58,8 +59,9 @@ pnpm build
 6. Click the **URL / Type / Size** sort buttons to change the order and direction.
 7. Choose a copy format at the bottom right and click **Copy N items**; click **Reset** to restore everything.
 8. Click **Rescan** in the panel header to re-scan immediately; opening the panel also triggers a fresh scan automatically.
+9. On the Images tab, use **Package download** to create `资源助手-打包下载.zip`, or **Batch download** to save the selected images one by one. **Separate types** groups ZIP entries into extension folders. Use the card or row **Download** button for a single image. Package download is disabled above 50 images or 500 MB; use batch or individual downloads instead.
 
-> Copy scope: resources in the active tab that match the current URL/size filters and are selected, in the current sort order.
+> Copy and download scope: resources in the active tab that match the current URL/size filters and are selected, in the current sort order.
 
 ### Regex examples
 
@@ -82,8 +84,9 @@ Resource Timing only reports resources that the browser has already loaded. For 
 | Permission | Purpose |
 | --- | --- |
 | `GM_setClipboard` | Copy selected links to the clipboard |
-| `GM_xmlhttpRequest` + `@connect *` | Resolve file sizes, only after the user clicks the button |
-| `GM_getValue` / `GM_setValue` | Remember preview size, sorting and copy format |
+| `GM_xmlhttpRequest` + `@connect *` | Resolve sizes, read image bytes and fall back for cross-origin downloads |
+| `GM_download` | Save single and batch image downloads through Tampermonkey |
+| `GM_getValue` / `GM_setValue` | Remember preview size, sorting, copy format and the **Separate types** setting |
 | `GM_registerMenuCommand` | Add an "Open Resource Helper" menu entry |
 | `@match *://*/*`, `@noframes` | Run on regular pages without injecting into every iframe |
 
@@ -94,6 +97,8 @@ Resource Timing only reports resources that the browser has already loaded. For 
 - Lazy-loaded images appear after scrolling; use the **Rescan** button to refresh.
 - Resource sizes depend on `decodedBodySize`; cross-origin resources without `Timing-Allow-Origin` may remain unknown.
 - Each type keeps at most 5000 items; the panel shows a notice when the limit is reached.
+- Package download is limited to 50 images or 500 MB. Cross-origin images that the server rejects are skipped and counted in the result message.
+- Batch download triggers several browser downloads in a row; the browser may ask you to allow multiple downloads.
 
 ## Development
 

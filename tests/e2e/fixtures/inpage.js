@@ -676,6 +676,104 @@
       'data:image/png',
     );
 
+    // Capture anchor downloads instead of writing files during the test.
+    const nativeAnchorClick = HTMLAnchorElement.prototype.click;
+    window.__downloads = [];
+    HTMLAnchorElement.prototype.click = function () {
+      if (this.download) {
+        window.__downloads.push({ name: this.download, href: this.href });
+        return;
+      }
+      return nativeAnchorClick.call(this);
+    };
+
+    try {
+      const packageButton = $('[data-package]');
+      const batchButton = $('[data-batch]');
+      check('package download is enabled for images', !packageButton.disabled);
+      check('batch download is enabled for images', !batchButton.disabled);
+      includes('package tooltip shows the selection size', packageButton.closest('.rh-download-wrap')?.getAttribute('title') || '', '张图片');
+
+      await click(packageButton);
+      await waitUntil(() => window.__downloads.length >= 1, 'package download', 15000);
+      const packageDownload = window.__downloads[0];
+      equal('package file name', packageDownload?.name, '资源助手-打包下载.zip');
+      const zipBytes = new Uint8Array(await (await fetch(packageDownload.href)).arrayBuffer());
+      const zipView = new DataView(zipBytes.buffer);
+      equal('package is a ZIP archive', zipView.getUint32(0, true), 0x04034b50);
+      const zipText = new TextDecoder('latin1').decode(zipBytes);
+      includes('package contains the base64 image', zipText, 'embedded-image.png');
+      includes('package contains regular images', zipText, 'blue.svg');
+
+      const splitTypes = $('[data-zip-by-type]');
+      await click(splitTypes);
+      await click(packageButton);
+      await waitUntil(() => window.__downloads.length >= 2, 'split package download', 15000);
+      const splitZip = new Uint8Array(
+        await (await fetch(window.__downloads[1].href)).arrayBuffer(),
+      );
+      const splitText = new TextDecoder('latin1').decode(splitZip);
+      includes('distinguish types uses a png folder', splitText, 'png/embedded-image.png');
+      includes('distinguish types uses an svg folder', splitText, 'svg/blue.svg');
+
+      await click(splitTypes);
+      const firstCardDownload = Array.from(
+        cards()[0].querySelectorAll('.rh-mini-btn'),
+      ).find((button) => (button.textContent || '').includes('下载'));
+      check('image cards have a download button', Boolean(firstCardDownload));
+      await click(firstCardDownload);
+      await waitUntil(() => window.__downloads.length >= 3, 'single image download', 8000);
+      check(
+        'single download has a file name',
+        /\.(png|svg|jpe?g|webp|gif)$/i.test(window.__downloads[2].name),
+        window.__downloads[2].name,
+      );
+
+      await click(buttonByText('清空勾选'));
+      await click(cards()[0]);
+      await click(cards()[1]);
+      const beforeBatch = window.__downloads.length;
+      await click(batchButton);
+      await waitUntil(
+        () => window.__downloads.length >= beforeBatch + 2,
+        'batch download',
+        15000,
+      );
+      check(
+        'batch download triggers one download per selected image',
+        window.__downloads.length >= beforeBatch + 2,
+        window.__downloads.length - beforeBatch,
+      );
+
+      await click($('[data-tab="video"]'));
+      await waitUntil(() => stat('total') === 2, 'video tab after downloads', 3000);
+      const videoPackage = $('[data-package]');
+      const videoBatch = $('[data-batch]');
+      check('package download is disabled for videos', videoPackage.disabled);
+      check('batch download is disabled for videos', videoBatch.disabled);
+      includes(
+        'package shows the unsupported tooltip',
+        videoPackage.closest('.rh-download-wrap')?.getAttribute('title') || '',
+        '该类型不支持下载',
+      );
+      includes(
+        'batch shows the unsupported tooltip',
+        videoBatch.closest('.rh-download-wrap')?.getAttribute('title') || '',
+        '该类型不支持下载',
+      );
+      const rowDownload = Array.from(rows()[0].querySelectorAll('.rh-mini-btn')).find(
+        (button) => (button.textContent || '').includes('下载'),
+      );
+      check('row download is disabled for videos', Boolean(rowDownload?.disabled));
+      includes(
+        'row download shows the unsupported tooltip',
+        rowDownload?.closest('.rh-download-hint')?.getAttribute('title') || '',
+        '该类型不支持下载',
+      );
+    } finally {
+      HTMLAnchorElement.prototype.click = nativeAnchorClick;
+    }
+
     const overlay = $('.rh-overlay');
     const panel = $('.rh-panel');
     const pointerOptions = {

@@ -24,10 +24,10 @@ export default defineConfig({
         },
         namespace: 'https://github.com/javalittleman1/resource-helper',
         description: {
-          '': '嗅探并筛选网页中的图片、视频、音频与链接：支持正则/字符过滤、扩展名与大小筛选、排序、批量复制、图片缩放预览。',
+          '': '嗅探并筛选网页中的图片、视频、音频与链接：支持正则/字符过滤、扩展名与大小筛选、排序、批量复制、图片缩放预览与打包下载。',
           'zh-CN':
-            '嗅探并筛选网页中的图片、视频、音频与链接：支持正则/字符过滤、扩展名与大小筛选、排序、批量复制、图片缩放预览。',
-          en: 'Sniff and filter images, videos, audio and links on any web page: regex filters, extension/size filters, sorting, bulk copy and scalable image previews.',
+            '嗅探并筛选网页中的图片、视频、音频与链接：支持正则/字符过滤、扩展名与大小筛选、排序、批量复制、图片缩放预览与打包下载。',
+          en: 'Sniff and filter images, videos, audio and links on any web page: regex filters, extension/size filters, sorting, bulk copy, scalable image previews and ZIP downloads.',
         },
         author: 'javalittleman1',
         license: 'MIT',
@@ -40,6 +40,7 @@ export default defineConfig({
         grant: [
           'GM_setClipboard',
           'GM_xmlhttpRequest',
+          'GM_download',
           'GM_getValue',
           'GM_setValue',
           'GM_registerMenuCommand',

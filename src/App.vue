@@ -6,6 +6,7 @@ import ResourceList from './components/ResourceList.vue';
 import RobotIcon from './components/RobotIcon.vue';
 import { copyText } from './core/clipboard.ts';
 import { clampFabPosition } from './core/fab.ts';
+import { batchBlockReason, packageBlockReason } from './core/download.ts';
 import { formatBytes, formatNumber } from './core/format.ts';
 import type { CopyFormat, ResourceItem, ResourceKind, SortKey } from './core/types.ts';
 import { useResourceStore } from './store/useResourceStore.ts';
@@ -18,6 +19,10 @@ const {
   thumbSize,
   copyFormat,
   fabPosition,
+  zipByType,
+  downloadState,
+  selectedCurrent,
+  selectedKnownSize,
   isOpen,
   toast,
   sizeProgress,
@@ -59,6 +64,32 @@ const canFetchSizes = computed(() => store.sizeFetcherAvailable());
 const fabBadge = computed(() =>
   totalCount.value > 99 ? '99+' : String(formatNumber(totalCount.value)),
 );
+
+const packageReason = computed(() =>
+  packageBlockReason(
+    activeKind.value,
+    selectedCurrent.value.length,
+    selectedKnownSize.value,
+    downloadState.running,
+  ),
+);
+const batchReason = computed(() =>
+  batchBlockReason(activeKind.value, selectedCurrent.value.length, downloadState.running),
+);
+const packageTitle = computed(
+  () =>
+    packageReason.value ||
+    `将已勾选的 ${selectedCurrent.value.length} 张图片打包为 ZIP（${formatBytes(selectedKnownSize.value)}）`,
+);
+const batchTitle = computed(
+  () =>
+    batchReason.value ||
+    `逐个下载已勾选的 ${selectedCurrent.value.length} 张图片`,
+);
+
+async function downloadOne(item: ResourceItem): Promise<void> {
+  await store.downloadOne(item);
+}
 
 /* ---------- draggable floating robot ---------- */
 
@@ -463,6 +494,7 @@ onBeforeUnmount(() => {
             @sort="onSort"
             @toggle="store.toggleItem"
             @copy="copyOne"
+            @download="downloadOne"
           />
         </div>
 
@@ -473,8 +505,45 @@ onBeforeUnmount(() => {
             </span>
             <span v-if="hasFilter" class="rh-muted">当前筛选后显示 {{ formatNumber(stats.filtered) }} 条</span>
             <span v-else class="rh-muted">按 Esc 关闭 · Alt+Shift+R 呼出</span>
+            <span v-if="downloadState.running" class="rh-download-progress" data-download-progress>
+              {{ downloadState.mode === 'zip' ? '打包下载' : '批量下载' }}
+              {{ downloadState.done }} / {{ downloadState.total }}
+            </span>
           </div>
           <div class="rh-footer-actions">
+            <div class="rh-download-group">
+              <span class="rh-download-wrap" :title="packageTitle">
+                <button
+                  type="button"
+                  class="rh-download-btn"
+                  data-package
+                  :disabled="Boolean(packageReason)"
+                  @click="store.downloadPackage()"
+                >
+                  打包下载
+                </button>
+              </span>
+              <label class="rh-check-label rh-zip-split" title="按扩展名分文件夹">
+                <input
+                  v-model="zipByType"
+                  type="checkbox"
+                  data-zip-by-type
+                  :disabled="activeKind !== 'image' || downloadState.running"
+                />
+                区分类型
+              </label>
+              <span class="rh-download-wrap" :title="batchTitle">
+                <button
+                  type="button"
+                  class="rh-download-btn"
+                  data-batch
+                  :disabled="Boolean(batchReason)"
+                  @click="store.downloadBatch()"
+                >
+                  批量下载
+                </button>
+              </span>
+            </div>
             <select
               class="rh-format-select"
               :value="copyFormat"

@@ -12,9 +12,21 @@ import {
   sortItems,
 } from '../core/filter.ts';
 import { buildCopyText } from '../core/format.ts';
+import {
+  DOWNLOAD_BUSY_MESSAGE,
+  DOWNLOAD_UNSUPPORTED_MESSAGE,
+  ZIP_FILE_NAME,
+  batchBlockReason,
+  downloadBlob,
+  downloadItem,
+  fetchResourceBytes,
+  packageBlockReason,
+  uniqueZipName,
+} from '../core/download.ts';
 import { cancelSizeFetch, fetchMissingSizes, hasSizeFetcher } from '../core/sizeFetcher.ts';
 import { ResourceSniffer } from '../core/sniff.ts';
 import { loadStored, saveStored } from '../core/storage.ts';
+import { createZip } from '../core/zip.ts';
 import type {
   CopyFormat,
   FilterState,
@@ -43,6 +55,7 @@ interface StoredSettings {
   copyFormat?: CopyFormat;
   sorts?: Partial<Record<ResourceKind, SortState>>;
   fabPosition?: { x: number; y: number } | null;
+  zipByType?: boolean;
 }
 
 function normalizeFabPosition(value: unknown): { x: number; y: number } | null {
@@ -106,6 +119,18 @@ const copyFormat = ref<CopyFormat>(
 const fabPosition = ref<{ x: number; y: number } | null>(
   normalizeFabPosition(saved.fabPosition),
 );
+const zipByType = ref(saved.zipByType === true);
+const downloadState = reactive<{
+  running: boolean;
+  mode: 'zip' | 'batch' | null;
+  done: number;
+  total: number;
+}>({
+  running: false,
+  mode: null,
+  done: 0,
+  total: 0,
+});
 
 const isOpen = ref(false);
 const truncated = ref(false);
@@ -132,11 +157,12 @@ function persistSettings(): void {
     copyFormat: copyFormat.value,
     sorts: { ...sorts },
     fabPosition: fabPosition.value,
+    zipByType: zipByType.value,
   };
   saveStored('settings', payload);
 }
 
-watch([thumbSize, copyFormat, fabPosition], persistSettings);
+watch([thumbSize, copyFormat, fabPosition, zipByType], persistSettings);
 
 function setFabPosition(position: { x: number; y: number } | null): void {
   fabPosition.value = normalizeFabPosition(position);
@@ -241,6 +267,10 @@ const sortedByKind = computed<Record<ResourceKind, ResourceItem[]>>(() => {
 const currentAll = computed(() => itemsByKind.value[activeKind.value]);
 const currentFiltered = computed(() => filteredByKind.value[activeKind.value]);
 const currentSorted = computed(() => sortedByKind.value[activeKind.value]);
+const selectedCurrent = computed(() => currentSorted.value.filter((item) => item.selected));
+const selectedKnownSize = computed(() =>
+  selectedCurrent.value.reduce((sum, item) => sum + (item.size > 0 ? item.size : 0), 0),
+);
 
 const stats = computed(() => {
   const filtered = currentFiltered.value;
@@ -354,6 +384,7 @@ function reset(): void {
   for (const kind of KINDS) sorts[kind] = { ...DEFAULT_SORTS[kind] };
   thumbSize.value = DEFAULT_THUMB_SIZE;
   fabPosition.value = null;
+  zipByType.value = false;
 
   cancelSizeFetch();
   sizeProgress.running = false;
@@ -406,6 +437,121 @@ async function fillSizes(): Promise<void> {
   }
 }
 
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function downloadOne(item: ResourceItem): Promise<void> {
+  if (item.kind !== 'image') {
+    showToast(DOWNLOAD_UNSUPPORTED_MESSAGE, 'error');
+    return;
+  }
+  if (downloadState.running) {
+    showToast(DOWNLOAD_BUSY_MESSAGE, 'info');
+    return;
+  }
+
+  try {
+    await downloadItem(item);
+    showToast('已开始下载', 'success');
+  } catch {
+    showToast('下载失败，请尝试复制链接后用下载工具保存', 'error');
+  }
+}
+
+async function downloadPackage(): Promise<void> {
+  const selected = selectedCurrent.value;
+  const reason = packageBlockReason(
+    activeKind.value,
+    selected.length,
+    selectedKnownSize.value,
+    downloadState.running,
+  );
+  if (reason) {
+    showToast(reason, 'error');
+    return;
+  }
+
+  downloadState.running = true;
+  downloadState.mode = 'zip';
+  downloadState.done = 0;
+  downloadState.total = selected.length;
+
+  const entries: { name: string; data: Uint8Array }[] = [];
+  const usedNames = new Set<string>();
+  let failed = 0;
+
+  try {
+    for (const item of selected) {
+      try {
+        const data = await fetchResourceBytes(item.url);
+        entries.push({ name: uniqueZipName(item, zipByType.value, usedNames), data });
+      } catch {
+        failed += 1;
+      }
+      downloadState.done += 1;
+    }
+
+    if (entries.length === 0) {
+      showToast('打包失败：没有成功获取任何图片', 'error');
+      return;
+    }
+
+    downloadBlob(createZip(entries), ZIP_FILE_NAME);
+    showToast(
+      `已打包 ${entries.length} 张图片${failed > 0 ? `，失败 ${failed} 张` : ''}`,
+      failed > 0 ? 'info' : 'success',
+    );
+  } catch {
+    showToast('打包下载失败，请尝试使用“批量下载”', 'error');
+  } finally {
+    downloadState.running = false;
+    downloadState.mode = null;
+  }
+}
+
+async function downloadBatch(): Promise<void> {
+  const selected = selectedCurrent.value;
+  const reason = batchBlockReason(
+    activeKind.value,
+    selected.length,
+    downloadState.running,
+  );
+  if (reason) {
+    showToast(reason, 'error');
+    return;
+  }
+
+  downloadState.running = true;
+  downloadState.mode = 'batch';
+  downloadState.done = 0;
+  downloadState.total = selected.length;
+
+  let succeeded = 0;
+  let failed = 0;
+
+  try {
+    for (const item of selected) {
+      try {
+        await downloadItem(item);
+        succeeded += 1;
+      } catch {
+        failed += 1;
+      }
+      downloadState.done += 1;
+      if (downloadState.done < downloadState.total) await sleep(350);
+    }
+
+    showToast(
+      `已触发 ${succeeded} 个下载${failed > 0 ? `，失败 ${failed} 个` : ''}`,
+      failed > 0 ? 'info' : 'success',
+    );
+  } finally {
+    downloadState.running = false;
+    downloadState.mode = null;
+  }
+}
+
 function startSniffing(doc: Document = document): void {
   if (sniffer) return;
   sniffer = new ResourceSniffer(doc, { onResources: mergeResources });
@@ -432,6 +578,8 @@ export function useResourceStore() {
     thumbSize,
     copyFormat,
     fabPosition,
+    zipByType,
+    downloadState,
     isOpen,
     toast,
     sizeProgress,
@@ -445,6 +593,8 @@ export function useResourceStore() {
     filteredByKind,
     sortedByKind,
     currentSorted,
+    selectedCurrent,
+    selectedKnownSize,
     sizeFetcherAvailable: hasSizeFetcher,
     openPanel,
     closePanel,
@@ -460,6 +610,9 @@ export function useResourceStore() {
     selectFiltered,
     invertFiltered,
     copySelected,
+    downloadOne,
+    downloadPackage,
+    downloadBatch,
     reset,
     fillSizes,
     startSniffing,

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue';
+import { DOWNLOAD_UNSUPPORTED_MESSAGE } from '../core/download.ts';
 import { formatBytes } from '../core/format.ts';
 import type { ResourceItem, ResourceKind, SortDir, SortKey } from '../core/types.ts';
 import { fileNameFromUrl } from '../core/url.ts';
@@ -16,6 +17,7 @@ const emit = defineEmits<{
   (event: 'sort', key: SortKey): void;
   (event: 'toggle', item: ResourceItem): void;
   (event: 'copy', item: ResourceItem): void;
+  (event: 'download', item: ResourceItem): void;
 }>();
 
 const PAGE_SIZE = 120;
@@ -32,6 +34,7 @@ watch(
 
 const visibleItems = computed(() => props.items.slice(0, limit.value));
 const remaining = computed(() => Math.max(0, props.items.length - limit.value));
+const downloadable = computed(() => props.kind === 'image');
 const gridStyle = computed<Record<string, string>>(() => ({
   '--rh-thumb': `${props.thumbSize}px`,
 }));
@@ -151,6 +154,14 @@ function displayUrl(item: ResourceItem): string {
           <div class="rh-card-meta">
             <span class="rh-size">{{ formatBytes(item.size) }}</span>
             <div class="rh-card-actions">
+              <button
+                type="button"
+                class="rh-mini-btn"
+                title="下载此图片"
+                @click.stop="emit('download', item)"
+              >
+                下载
+              </button>
               <button type="button" class="rh-mini-btn" title="复制链接" @click.stop="emit('copy', item)">
                 复制
               </button>
@@ -209,6 +220,19 @@ function displayUrl(item: ResourceItem): string {
           {{ formatBytes(item.size) }}
         </span>
         <div class="rh-row-actions">
+          <span
+            class="rh-download-hint"
+            :title="downloadable ? '下载此图片' : DOWNLOAD_UNSUPPORTED_MESSAGE"
+          >
+            <button
+              type="button"
+              class="rh-mini-btn"
+              :disabled="!downloadable"
+              @click="emit('download', item)"
+            >
+              下载
+            </button>
+          </span>
           <button type="button" class="rh-mini-btn" title="复制链接" @click="emit('copy', item)">复制</button>
           <a
             class="rh-mini-link"
