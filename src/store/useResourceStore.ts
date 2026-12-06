@@ -43,7 +43,7 @@ import type {
   SortKey,
   SortState,
 } from '../core/types.ts';
-import { extensionFromUrl } from '../core/url.ts';
+import { extensionForResource, extensionFromUrl } from '../core/url.ts';
 
 export const KINDS: ResourceKind[] = ['image', 'video', 'audio', 'link'];
 
@@ -198,15 +198,23 @@ function mergeResources(resources: RawResource[]): void {
       if (existing.size < 0 && typeof raw.size === 'number' && raw.size > 0) {
         existing.size = raw.size;
       }
-      if (!existing.mime && raw.mime) existing.mime = raw.mime;
+      const mimeExt = extensionFromMime(raw.mime);
+      if (mimeExt) {
+        if (existing.ext !== mimeExt) existing.ext = mimeExt;
+        existing.mime = raw.mime ?? existing.mime;
+      } else {
+        if (!existing.mime && raw.mime) existing.mime = raw.mime;
+        if (!existing.ext && !/^data:/i.test(raw.url)) {
+          existing.ext = extensionFromUrl(raw.url);
+        }
+      }
       if (existing.kind === 'link' && raw.kind && raw.kind !== 'link') {
         existing.kind = raw.kind;
       }
       continue;
     }
 
-    const extFromUrl = /^data:/i.test(raw.url) ? '' : extensionFromUrl(raw.url);
-    const ext = extFromUrl || extensionFromMime(raw.mime) || '';
+    const ext = extensionForResource(raw.url, raw.mime);
     const kind =
       raw.kind ?? kindFromMime(raw.mime) ?? kindFromExtension(ext) ?? 'link';
     const count = itemCounts.get(kind) ?? 0;
@@ -425,19 +433,19 @@ function reset(): void {
 
 async function fillSizes(): Promise<void> {
   if (!hasSizeFetcher()) {
-    showToast('当前环境不支持 GM_xmlhttpRequest，无法补全大小', 'error');
+    showToast('当前环境不支持 GM_xmlhttpRequest，无法补全信息', 'error');
     return;
   }
   if (sizeProgress.running) {
     cancelSizeFetch();
     sizeProgress.running = false;
-    showToast('已取消大小补全', 'info');
+    showToast('已取消补全', 'info');
     return;
   }
 
-  const targets = currentFiltered.value.filter((item) => item.size < 0);
+  const targets = currentFiltered.value.filter((item) => item.size < 0 || !item.ext);
   if (targets.length === 0) {
-    showToast('当前列表中所有资源都已有大小', 'info');
+    showToast('当前列表中所有资源都已有大小和类型', 'info');
     return;
   }
 
@@ -453,11 +461,16 @@ async function fillSizes(): Promise<void> {
         sizeProgress.done = done;
         sizeProgress.total = total;
       },
-      onSize: (item, size) => {
-        item.size = size;
+      onMeta: (item, metadata) => {
+        if (metadata.size > 0) item.size = metadata.size;
+        if (metadata.mime) {
+          item.mime = metadata.mime;
+          const ext = extensionFromMime(metadata.mime);
+          if (ext) item.ext = ext;
+        }
       },
     });
-    showToast(`大小补全完成，更新 ${resolved} 条`, 'success');
+    showToast(`信息补全完成，更新 ${resolved} 条`, 'success');
   } finally {
     sizeProgress.running = false;
   }

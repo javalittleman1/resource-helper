@@ -88,6 +88,13 @@ test('package and batch reasons follow the requested limits', () => {
   assert.equal(batchBlockReason('image', 1, true), DOWNLOAD_BUSY_MESSAGE);
 });
 
+test('ZIP limits are 200 files and 1GB', () => {
+  assert.equal(MAX_ZIP_FILES, 200);
+  assert.equal(MAX_ZIP_BYTES, 1024 * 1024 * 1024);
+  assert.match(DOWNLOAD_LIMIT_MESSAGE, /200个/);
+  assert.match(DOWNLOAD_LIMIT_MESSAGE, /1GB/);
+});
+
 test('ZIP file name is fixed', () => {
   assert.equal(ZIP_FILE_NAME, '资源助手-打包下载.zip');
   assert.equal(RETRY_ZIP_FILE_NAME, '资源助手-失败重试.zip');

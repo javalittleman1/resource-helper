@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  fetchMetadata,
   fetchSize,
   hasSizeFetcher,
   parseResponseHeader,
@@ -76,6 +77,53 @@ test('fetchSize falls back to a ranged GET and aborts after headers', async () =
     assert.equal(await fetchSize('https://cdn.test/video.mp4'), 98765);
     assert.deepEqual(methods, ['HEAD', 'GET']);
     assert.equal(aborted, true);
+  } finally {
+    delete (globalThis as unknown as Record<string, unknown>).GM_xmlhttpRequest;
+  }
+});
+
+test('fetchMetadata also returns the Content-Type MIME type', async () => {
+  (globalThis as unknown as Record<string, unknown>).GM_xmlhttpRequest = (details: {
+    method: string;
+    onload: (response: { status: number; responseHeaders: string }) => void;
+  }) => {
+    queueMicrotask(() =>
+      details.onload({
+        status: 200,
+        responseHeaders:
+          'Content-Length: 4096\r\nContent-Type: image/webp; charset=binary',
+      }),
+    );
+    return { abort() {} };
+  };
+
+  try {
+    const metadata = await fetchMetadata('https://cdn.test/image');
+    assert.equal(metadata.size, 4096);
+    assert.equal(metadata.mime, 'image/webp');
+  } finally {
+    delete (globalThis as unknown as Record<string, unknown>).GM_xmlhttpRequest;
+  }
+});
+
+test('fetchMetadata keeps Content-Type when HEAD has no length', async () => {
+  (globalThis as unknown as Record<string, unknown>).GM_xmlhttpRequest = (details: {
+    method: string;
+    onload: (response: { status: number; responseHeaders: string }) => void;
+  }) => {
+    queueMicrotask(() =>
+      details.onload({
+        status: 200,
+        responseHeaders: 'Content-Type: image/avif',
+      }),
+    );
+    return { abort() {} };
+  };
+
+  try {
+    const metadata = await fetchMetadata('https://cdn.test/image');
+    assert.equal(metadata.size, -1);
+    assert.equal(metadata.mime, 'image/avif');
   } finally {
     delete (globalThis as unknown as Record<string, unknown>).GM_xmlhttpRequest;
   }

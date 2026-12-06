@@ -475,12 +475,13 @@ onBeforeUnmount(() => {
               class="rh-ghost-btn"
               :class="{ active: sizeProgress.running }"
               data-size-fetch
+              :title="sizeProgress.running ? '取消补全' : '补全未知大小和类型'"
               @click="store.fillSizes()"
             >
               {{
                 sizeProgress.running
                   ? `补全中 ${sizeProgress.done}/${sizeProgress.total}`
-                  : '补全大小'
+                  : '补全信息'
               }}
             </button>
             <span v-if="canFetchSizes" class="rh-muted rh-size-hint">

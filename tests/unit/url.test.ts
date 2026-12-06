@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   extensionFromUrl,
+  extensionForResource,
   fileNameFromUrl,
   isHttpUrl,
   parseDataResourceUrl,
@@ -48,6 +49,41 @@ test('extensionFromUrl handles paths, casing, queries and aliases', () => {
   assert.equal(extensionFromUrl('https://example.com/page/about'), '');
   assert.equal(extensionFromUrl('https://example.com/dir.v2/file'), '');
   assert.equal(extensionFromUrl('not a url'), '');
+});
+
+test('extensionFromUrl understands CDN suffixes, transformations and proxies', () => {
+  assert.equal(extensionFromUrl('https://cdn.test/a/photo.webp!small'), 'webp');
+  assert.equal(extensionFromUrl('https://cdn.test/a/photo.webp@2x'), 'webp');
+  assert.equal(extensionFromUrl('https://cdn.test/a/photo.webp/800x600'), 'webp');
+  assert.equal(extensionFromUrl('https://cdn.test/a/photo.webp/'), 'webp');
+  assert.equal(extensionFromUrl('https://cdn.test/photo.jpg?format=webp'), 'webp');
+  assert.equal(extensionFromUrl('https://cdn.test/photo.webp?fm=jpg'), 'jpg');
+  assert.equal(extensionFromUrl('https://cdn.test/image?type=image/webp'), 'webp');
+  assert.equal(extensionFromUrl('https://cdn.test/image?output=webp'), 'webp');
+  assert.equal(extensionFromUrl('https://cdn.test/image?x-oss-process=image/format,webp'), 'webp');
+  assert.equal(extensionFromUrl('https://cdn.test/image?imageMogr2/format/webp'), 'webp');
+  assert.equal(
+    extensionFromUrl('https://cdn.test/_next/image?url=%2Fassets%2Fblue.svg&w=640'),
+    'svg',
+  );
+  assert.equal(
+    extensionFromUrl(
+      'https://cdn.test/proxy?url=https%3A%2F%2Fcdn.test%2Fphoto.webp%3Fx%3D1',
+    ),
+    'webp',
+  );
+  assert.equal(
+    extensionFromUrl('https://cdn.test/proxy?url=//cdn.test/photo.webp'),
+    'webp',
+  );
+  assert.equal(extensionFromUrl('https://cdn.test/image?w=800&h=600'), '');
+});
+
+test('extensionForResource prefers an explicit MIME type over the URL', () => {
+  assert.equal(extensionForResource('https://cdn.test/photo.jpg', 'image/webp'), 'webp');
+  assert.equal(extensionForResource('https://cdn.test/photo.jpg'), 'jpg');
+  assert.equal(extensionForResource('data:image/webp;base64,AAAA', 'image/webp'), 'webp');
+  assert.equal(extensionForResource('https://cdn.test/image', 'image/avif'), 'avif');
 });
 
 test('parseSrcset extracts candidate URLs', () => {

@@ -95,11 +95,14 @@ const EXT_ALIASES: Record<string, string> = {
 
 const MIME_EXTENSIONS: Record<string, string> = {
   'image/jpeg': 'jpg',
+  'image/jpg': 'jpg',
   'image/pjpeg': 'jpg',
   'image/png': 'png',
+  'image/x-png': 'png',
   'image/apng': 'apng',
   'image/gif': 'gif',
   'image/webp': 'webp',
+  'image/x-webp': 'webp',
   'image/avif': 'avif',
   'image/svg+xml': 'svg',
   'image/bmp': 'bmp',

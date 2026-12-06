@@ -18,7 +18,8 @@
 - **Four resource types** — images, videos, audio and links are discovered from the DOM, `srcset`, CSS `url(...)`, Open Graph images, `<video>` / `<audio>` / `<source>` elements, browser Resource Timing entries, and dynamically added nodes via `MutationObserver`. Embedded `data:image/*`, `data:video/*` and `data:audio/*` resources (base64 or URL-encoded) are also supported.
 - **URL filtering** — substring or regular expression matching, with a case-sensitive toggle and a readable error when the regex is invalid.
 - **Extension board** — image, video and audio resources are grouped by extension. Each chip shows the filtered count; clicking it selects or deselects every resource of that extension. Partial selection is shown as `3/6`.
-- **File size filter** — choose a minimum size with a slider, optionally hide resources with an unknown size, and resolve missing sizes with `GM_xmlhttpRequest` (HEAD, with a headers-only ranged GET fallback).
+- **File size filter** — choose a minimum size with a slider, optionally hide resources with an unknown size, and resolve missing sizes and `Content-Type` metadata with `GM_xmlhttpRequest` (HEAD, with a headers-only ranged GET fallback).
+- **Type detection** — declared MIME types (such as `<source type="image/webp">` and data URLs) take precedence, followed by URL paths, extensions, CDN transformation parameters and image proxy URLs. Anything still unknown can be resolved by **Complete info**, which reads the server's `Content-Type`.
 - **Scalable image previews** — small / medium / large thumbnail sizes from 80 to 320 px; the choice is remembered.
 - **Sortable lists** — every list can be sorted by URL, type/extension or file size in ascending or descending order. Unknown sizes always stay at the end.
 - **Selection counters** — selected, currently filtered and total counts are always visible and update with both filtering and manual selection.
@@ -60,7 +61,7 @@ pnpm build
 6. Click the **URL / Type / Size** sort buttons to change the order and direction.
 7. Choose a copy format at the bottom right and click **Copy N items**; click **Reset** to restore everything.
 8. Click **Rescan** in the panel header to re-scan immediately; opening the panel also triggers a fresh scan automatically.
-9. On the Images tab, use **Package download** to create `资源助手-打包下载.zip`, or **Batch download** to save the selected images one by one. **Separate types** groups ZIP entries into extension folders. Use the card or row **Download** button for a single image. Package download is disabled above 50 images or 500 MB; use batch or individual downloads instead.
+9. On the Images tab, use **Package download** to create `资源助手-打包下载.zip`, or **Batch download** to save the selected images one by one. **Separate types** groups ZIP entries into extension folders. Use the card or row **Download** button for a single image. Package download is disabled above 200 images or 1 GB; use batch or individual downloads instead.
 10. If some downloads fail, the **Download results** panel opens. Retry failed items (package retry creates `资源助手-失败重试.zip`), copy failed links, export a failure list, or open an item in a new tab. After closing, use the **下载失败 N** footer chip to reopen it. Failed images are marked **失败** in the list.
 
 > Copy and download scope: resources in the active tab that match the current URL/size filters and are selected, in the current sort order.
@@ -72,14 +73,16 @@ pnpm build
 - CDN only: `^https://cdn\.`
 - Format supplied as a query parameter: `[?&](format|fm)=webp`
 
-### About size completion
+### About metadata completion
 
-Resource Timing only reports resources that the browser has already loaded. For lazy or cross-origin resources, **Complete sizes** sends a `HEAD` request via `GM_xmlhttpRequest`. If the server does not support `HEAD`, it sends a ranged `GET` request and aborts as soon as the response headers arrive. The feature:
+Resource Timing only reports resources that the browser has already loaded, and it does not expose response headers. For lazy, cross-origin or unknown-type resources, **Complete info** sends a `HEAD` request via `GM_xmlhttpRequest`. If the server does not support `HEAD`, it sends a ranged `GET` request and aborts as soon as the response headers arrive, reading `Content-Range` and `Content-Type`. The feature:
 
+- only runs after a user click and never sends data to third parties;
 - is only available when the userscript manager supports `GM_xmlhttpRequest`;
 - processes at most 400 resources per run with a concurrency of 4;
-- only requests the resource URLs themselves and never sends data to a third-party server;
-- leaves the size as unknown when the server refuses the request.
+- resolves both unknown sizes and unknown types;
+- updates the type to WEBP for `Content-Type: image/webp` responses;
+- leaves the value unknown when the server refuses the request or returns an opaque response.
 
 ## Permissions
 
@@ -99,7 +102,7 @@ Resource Timing only reports resources that the browser has already loaded. For 
 - Lazy-loaded images appear after scrolling; use the **Rescan** button to refresh.
 - Resource sizes depend on `decodedBodySize`; cross-origin resources without `Timing-Allow-Origin` may remain unknown.
 - Each type keeps at most 5000 items; the panel shows a notice when the limit is reached.
-- Package download is limited to 50 images or 500 MB. Cross-origin images that the server rejects are skipped and shown with a reason in the failure panel.
+- Package download is limited to 200 images or 1 GB. Cross-origin images that the server rejects are skipped and shown with a reason in the failure panel.
 - Batch download triggers several browser downloads in a row; the browser may ask you to allow multiple downloads. The script cannot always detect browser-level blocking, and the failure panel notes this.
 - Failure state is cleared by the next package/batch download or **Reset**. A failed single download is added to the current failure list.
 
@@ -127,7 +130,7 @@ src/
   App.vue                   # panel layout, filters, sliders, tabs, footer actions
   components/               # robot icon, resource list, extension chips, range slider
   core/                     # pure URL/extension classification, filtering, sorting, sniffing
-  store/useResourceStore.ts # reactive state, selection model, copy/reset/size completion
+  store/useResourceStore.ts # reactive state, selection model, copy/reset/metadata completion
   style.css                 # panel styles, injected inline into the Shadow DOM
 tests/
   unit/                     # pure-function unit tests

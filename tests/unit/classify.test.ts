@@ -36,6 +36,8 @@ test('kindFromMime and extensionFromMime', () => {
   assert.equal(kindFromMime('text/html'), null);
   assert.equal(kindFromMime(''), null);
   assert.equal(extensionFromMime('image/jpeg'), 'jpg');
+  assert.equal(extensionFromMime('image/jpg'), 'jpg');
+  assert.equal(extensionFromMime('image/x-webp'), 'webp');
   assert.equal(extensionFromMime('video/webm'), 'webm');
   assert.equal(extensionFromMime('application/octet-stream'), '');
 });

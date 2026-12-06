@@ -1,4 +1,9 @@
-import { extensionFromMime, kindFromMime, normalizeExtension } from './classify.ts';
+import {
+  extensionFromMime,
+  kindFromExtension,
+  kindFromMime,
+  normalizeExtension,
+} from './classify.ts';
 import type { ResourceKind } from './types.ts';
 
 /** Skip pathologically large embedded payloads to keep the panel responsive. */
@@ -94,8 +99,108 @@ export function parseDataResourceUrl(raw: string | null | undefined): DataResour
   };
 }
 
-/** Extension from a URL path, falling back to common query parameter hints. */
-export function extensionFromUrl(url: string): string {
+const FORMAT_HINT_KEYS = [
+  'format',
+  'fm',
+  'ext',
+  'extension',
+  'type',
+  'f',
+  'output',
+  'outputformat',
+  'imgformat',
+  'imageformat',
+  'mime',
+  'content-type',
+] as const;
+
+const NESTED_URL_KEYS = [
+  'url',
+  'u',
+  'src',
+  'source',
+  'image',
+  'img',
+  'href',
+  'target',
+  'path',
+  'file',
+  'remote',
+] as const;
+
+/** Media formats we are willing to pick out of transformation strings. */
+const FORMAT_TOKENS = [
+  'jpg',
+  'jpeg',
+  'jpe',
+  'jfif',
+  'png',
+  'apng',
+  'gif',
+  'webp',
+  'avif',
+  'svg',
+  'svgz',
+  'bmp',
+  'ico',
+  'tif',
+  'tiff',
+  'heic',
+  'heif',
+  'jxl',
+  'mp4',
+  'webm',
+  'ogv',
+  'mov',
+  'mkv',
+  'mp3',
+  'wav',
+  'ogg',
+  'opus',
+  'm4a',
+  'aac',
+  'flac',
+] as const;
+
+function decodeSegment(segment: string): string {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
+}
+
+function extensionFromSegment(segment: string): string {
+  const match = /\.([a-z0-9]{1,10})(?:[!@;,_~:].*)?$/i.exec(segment);
+  if (!match?.[1]) return '';
+  const extension = normalizeExtension(match[1]);
+  // Image CDNs often append dimensions, e.g. `image.800x600`; do not treat
+  // the numeric tail as a file extension.
+  if (!extension || /^\d+$/.test(extension)) return '';
+  return extension;
+}
+
+function extensionFromHint(value: string | null | undefined): string {
+  if (!value) return '';
+  const text = value.trim();
+  if (!text) return '';
+
+  const fromMime = extensionFromMime(text);
+  if (fromMime) return fromMime;
+
+  const direct = normalizeExtension(text);
+  if (direct && kindFromExtension(direct)) return direct;
+
+  for (const token of FORMAT_TOKENS) {
+    const pattern = new RegExp(`(?:^|[^a-z0-9])${token}(?:$|[^a-z0-9])`, 'i');
+    if (pattern.test(text)) return normalizeExtension(token);
+  }
+
+  return '';
+}
+
+/** Extension from a URL path, MIME-like query hints and common proxy URLs. */
+export function extensionFromUrl(url: string, depth = 0): string {
   let parsed: URL;
   try {
     parsed = new URL(url);
@@ -103,25 +208,54 @@ export function extensionFromUrl(url: string): string {
     return '';
   }
 
-  let segment = parsed.pathname.split('/').pop() ?? '';
-  try {
-    segment = decodeURIComponent(segment);
-  } catch {
-    /* keep the encoded form */
+  // An explicit `format=webp`/`fm=jpg`/`type=image/webp` hint describes the
+  // returned representation, so it takes precedence over the source path.
+  for (const key of FORMAT_HINT_KEYS) {
+    const hinted = extensionFromHint(parsed.searchParams.get(key));
+    if (hinted) return hinted;
   }
 
-  const extensionMatch = /\.([a-z0-9]{1,10})$/i.exec(segment);
-  if (extensionMatch?.[1]) return normalizeExtension(extensionMatch[1]);
-
-  // Image CDNs often encode the format in the query string.
-  for (const key of ['format', 'fm', 'ext', 'type', 'f']) {
-    const hinted = parsed.searchParams.get(key);
-    if (!hinted) continue;
-    const normalised = normalizeExtension(hinted);
-    if (normalised) return normalised;
+  // Image optimizers and proxies put the real URL in a query parameter,
+  // e.g. `/_next/image?url=%2Fphoto.webp&w=640`.
+  if (depth < 2) {
+    for (const key of NESTED_URL_KEYS) {
+      const nested = parsed.searchParams.get(key);
+      if (!nested) continue;
+      const candidate = nested.startsWith('//')
+        ? `${parsed.protocol}${nested}`
+        : new URL(nested, parsed.origin).href;
+      const nestedExtension = extensionFromUrl(candidate, depth + 1);
+      if (nestedExtension) return nestedExtension;
+    }
   }
+
+  const segments = parsed.pathname.split('/').filter(Boolean).map(decodeSegment);
+  for (let index = segments.length - 1; index >= 0; index -= 1) {
+    const extension = extensionFromSegment(segments[index]!);
+    if (!extension) continue;
+    const isLast = index === segments.length - 1;
+    // Earlier segments usually hold the real name in `/photo.webp/800x600`.
+    if (isLast || kindFromExtension(extension)) return extension;
+  }
+
+  // Qiniu/OSS style transformations: `imageMogr2/format/webp`,
+  // `image/format,webp`, `imageView2/2/w/800/format/webp`.
+  const fromSearch = extensionFromHint(parsed.search);
+  if (fromSearch) return fromSearch;
 
   return '';
+}
+
+/**
+ * Resolve an extension from a declared MIME type first, then the URL.
+ * `source type="image/webp"` is often more accurate than a `.jpg` URL that a
+ * CDN rewrites on the fly.
+ */
+export function extensionForResource(
+  url: string,
+  mime?: string | null,
+): string {
+  return extensionFromMime(mime) || (/^data:/i.test(url) ? '' : extensionFromUrl(url));
 }
 
 /** Human readable file name used by copy formats. */

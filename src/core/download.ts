@@ -1,8 +1,8 @@
 import type { ResourceItem, ResourceKind } from './types.ts';
 import { fileNameFromUrl, parseDataResourceUrl } from './url.ts';
 
-export const MAX_ZIP_FILES = 50;
-export const MAX_ZIP_BYTES = 500 * 1024 * 1024;
+export const MAX_ZIP_FILES = 200;
+export const MAX_ZIP_BYTES = 1024 * 1024 * 1024;
 export const ZIP_FILE_NAME = '资源助手-打包下载.zip';
 export const RETRY_ZIP_FILE_NAME = '资源助手-失败重试.zip';
 export const FAILURE_REPORT_NAME = '下载失败清单.txt';
@@ -50,7 +50,7 @@ export function buildFailureReport(failures: readonly DownloadFailure[]): string
 export const DOWNLOAD_UNSUPPORTED_MESSAGE =
   '该类型不支持下载，请复制链接到下载软件或其它下载工具中下载。';
 export const DOWNLOAD_LIMIT_MESSAGE =
-  '文件数超过50个或者总大小超过500MB，请使用“批量下载”或者单个“下载”。';
+  '文件数超过200个或者总大小超过1GB，请使用“批量下载”或者单个“下载”。';
 export const DOWNLOAD_EMPTY_MESSAGE = '请先勾选要下载的图片。';
 export const DOWNLOAD_BUSY_MESSAGE = '正在下载中，请稍候…';
 

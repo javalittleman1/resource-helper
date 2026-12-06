@@ -824,6 +824,31 @@
         rowDownload?.closest('.rh-download-hint')?.getAttribute('title') || '',
         '该类型不支持下载',
       );
+
+      const proxyImage = document.createElement('img');
+      proxyImage.src = '/_next/image?url=%2Fassets%2Fblue.svg&w=640';
+      const mimePicture = document.createElement('picture');
+      const mimeSource = document.createElement('source');
+      mimeSource.type = 'image/webp';
+      mimeSource.srcset = '/assets/mime-webp.jpg';
+      const mimeImage = document.createElement('img');
+      mimeImage.src = '/assets/mime-webp.jpg';
+      mimePicture.append(mimeSource, mimeImage);
+      document.body.append(proxyImage, mimePicture);
+
+      await click($('[data-tab="image"]'));
+      await click($('[data-rescan]'));
+      await waitUntil(() => cards().length >= 14, 'webp and proxy images', 5000);
+      const proxyCard = cards().find((card) =>
+        (card.getAttribute('data-url') || '').includes('/_next/image'),
+      );
+      equal('proxy image extension comes from the nested URL', proxyCard?.getAttribute('data-ext'), 'svg');
+      const mimeCard = cards().find((card) =>
+        (card.getAttribute('data-url') || '').includes('/assets/mime-webp.jpg'),
+      );
+      equal('source MIME type overrides a jpg URL extension', mimeCard?.getAttribute('data-ext'), 'webp');
+      const webpChip = chipNumbers('webp');
+      equal('webp chip includes the MIME-typed image', webpChip?.count, 1);
     } finally {
       HTMLAnchorElement.prototype.click = nativeAnchorClick;
     }

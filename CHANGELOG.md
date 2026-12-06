@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.3.0 — 2026-12-06
+
+### 改进
+
+- 打包下载限制调整为 **200 个文件 / 1GB**，提示文案同步更新。
+- 文件类型识别优先使用页面声明的 MIME：`<source type="image/webp">` 等会把 `.jpg` URL 正确识别为 WEBP；后续发现 MIME 时也会更新已存在条目的扩展名。
+- 增强 URL 类型解析：
+  - 支持 `photo.webp!small`、`photo.webp@2x`、`photo.webp;foo` 等 CDN 后缀。
+  - 支持 `/photo.webp/800x600` 这类把尺寸放在扩展名后的路径。
+  - 支持 `?format=webp`、`?fm=jpg`、`?type=image/webp`、`?output=webp` 等参数。
+  - 支持 `imageMogr2/format/webp`、`x-oss-process=image/format,webp` 等图片处理语法。
+  - 支持 `/_next/image?url=%2Fphoto.webp&w=640` 等图片代理/优化器嵌套 URL。
+- 「补全大小」改为「补全信息」：除文件大小外，还会读取响应 `Content-Type`，补全未知文件类型（含 WEBP、AVIF 等）。
+- 类型识别顺序：页面 MIME → URL 提示 → `Content-Type` 补全；三者都没有时才显示「未知」。
+
+### 工程
+
+- 新增 URL 类型解析、MIME 优先级和 `fetchMetadata` 的单元测试。
+- E2E 新增图片代理 URL 和 `source type="image/webp"` 的类型识别断言。
+- 单元测试 62 项，E2E 155 项断言。
+
 ## 1.2.0 — 2026-12-06
 
 ### 新增
